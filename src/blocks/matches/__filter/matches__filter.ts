@@ -12,6 +12,15 @@ import matchesFilterHbs from './matches__filter.hbs';
 /**
  * Условия поиска по симпатиям. Незаданное условие в запрос не попадает.
  */
+/** Мобилка, как `$breakpoint-mobile` в variables.scss: только там панель - шторка. */
+const MOBILE_MEDIA = '(max-width: 820px)';
+/** Шторка закрывается, если её утянули вниз больше чем на эту долю высоты. */
+const CLOSE_DISTANCE_RATIO = 1 / 3;
+/** Или если отпустили после быстрого свайпа вниз быстрее этого, px/мс. */
+const CLOSE_VELOCITY = 0.5;
+/** Время, за которое шторка уезжает вниз или возвращается на место, мс. */
+const SETTLE_MS = 200;
+
 export type MatchesFilter = Pick<MatchesParams, 'name' | 'sex' | 'age_from' | 'age_to'>;
 
 export interface MatchesFilterParams {
@@ -50,6 +59,7 @@ export function initMatchesFilter(root: HTMLElement, { onApply }: MatchesFilterP
     const filterElement = getElement(root, '.matches__filter');
     const button = getElement<HTMLButtonElement>(filterElement, '.matches__filter-button');
     const form = getElement<HTMLFormElement>(filterElement, '.matches__filter-panel');
+    const topElement = getElement(form, '.matches__filter-top');
     const closeButton = getElement<HTMLButtonElement>(form, '.matches__filter-close');
     const resetButton = getElement<HTMLButtonElement>(form, '.matches__filter-reset');
     const submitButton = getElement<HTMLButtonElement>(form, '.matches__filter-submit');
@@ -100,6 +110,7 @@ export function initMatchesFilter(root: HTMLElement, { onApply }: MatchesFilterP
     }
 
     function close() {
+        resetDrag();
         form.hidden = true;
         document.removeEventListener('click', onDocumentClick);
         document.removeEventListener('keydown', onDocumentKeydown);
@@ -112,6 +123,90 @@ export function initMatchesFilter(root: HTMLElement, { onApply }: MatchesFilterP
             close();
         }
     });
+
+    /**
+     * Возвращает шторке исходное положение без анимации.
+     */
+    function resetDrag() {
+        form.style.transition = '';
+        form.style.transform = '';
+    }
+
+    let drag: {
+        pointerId: number;
+        startY: number;
+        lastY: number;
+        lastTime: number;
+        speed: number;
+    } | null = null;
+    let settleTimer: number | null = null;
+
+    /**
+     * Доезжает шторкой до конца: вниз с закрытием или обратно на место.
+     *
+     * @param {boolean} isClosing
+     */
+    function settle(isClosing: boolean) {
+        form.style.transition = `transform ${SETTLE_MS}ms ease-out`;
+        form.style.transform = isClosing ? 'translateY(100%)' : '';
+        settleTimer = window.setTimeout(() => {
+            settleTimer = null;
+            if (isClosing) {
+                close();
+            } else {
+                resetDrag();
+            }
+        }, SETTLE_MS);
+    }
+
+    topElement.addEventListener('pointerdown', (event) => {
+        const isButton = event.target instanceof Element && event.target.closest('button');
+
+        if (drag || isButton || !matchMedia(MOBILE_MEDIA).matches) return;
+
+        if (settleTimer !== null) {
+            clearTimeout(settleTimer);
+            settleTimer = null;
+        }
+
+        topElement.setPointerCapture(event.pointerId);
+        form.style.transition = 'none';
+        drag = {
+            pointerId: event.pointerId,
+            startY: event.clientY,
+            lastY: event.clientY,
+            lastTime: event.timeStamp,
+            speed: 0,
+        };
+    });
+
+    topElement.addEventListener('pointermove', (event) => {
+        if (!drag || event.pointerId !== drag.pointerId) return;
+
+        const elapsed = event.timeStamp - drag.lastTime;
+
+        if (elapsed > 0) {
+            drag.speed = (event.clientY - drag.lastY) / elapsed;
+        }
+        drag.lastY = event.clientY;
+        drag.lastTime = event.timeStamp;
+        form.style.transform = `translateY(${Math.max(0, event.clientY - drag.startY)}px)`;
+    });
+
+    function endDrag(event: PointerEvent) {
+        if (!drag || event.pointerId !== drag.pointerId) return;
+
+        const distance = Math.max(0, event.clientY - drag.startY);
+        const isClosing =
+            distance > form.offsetHeight * CLOSE_DISTANCE_RATIO ||
+            (drag.speed > CLOSE_VELOCITY && distance > 0);
+
+        drag = null;
+        settle(isClosing);
+    }
+
+    topElement.addEventListener('pointerup', endDrag);
+    topElement.addEventListener('pointercancel', endDrag);
 
     closeButton.addEventListener('click', () => {
         close();
