@@ -51,6 +51,16 @@
         min-width: 0;
     }
 
+    .matches__filter-button {
+        justify-content: center;
+        aspect-ratio: 1;
+        padding: 0;
+    }
+
+    .matches__filter-button .button__text {
+        display: none;
+    }
+
     .matches__filter-panel {
         position: fixed;
         inset: auto 0 0;
