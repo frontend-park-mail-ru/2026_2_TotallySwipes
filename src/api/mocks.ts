@@ -415,7 +415,12 @@ const MATCH_NAMES = [
     'Аня',
     'Оля',
     'Женя',
+    'Макс',
+    'Илья',
 ];
+
+// Пола в ответе /matches нет, он нужен только моку, чтобы работал фильтр sex: у остальных женский.
+const MALE_MATCH_INDEXES = [15, 16];
 
 const MATCH_ITEMS = MATCH_NAMES.map((name, index) => ({
     match_id: 100 - index,
@@ -445,7 +450,19 @@ const saveSeenMatch = (matchId: number) => {
 };
 
 /**
+ * @param {URL} url
+ * @param {string} key
+ * @returns {number|null} Целое значение query-параметра, null - параметра нет, NaN - не число.
+ */
+function intParam(url: URL, key: string): number | null {
+    const value = url.searchParams.get(key);
+    return value === null || value === '' ? null : Number(value);
+}
+
+/**
  * Отдаёт страницу мок-мэтчей: cursor - match_id последнего мэтча предыдущей страницы.
+ * Фильтры name, sex, age_from, age_to работают как на бэкенде: total и страницы считаются
+ * по отфильтрованному списку, у мэтчей без имени или возраста поле фильтра не подходит.
  *
  * @param {URL} url
  * @returns {{status: number, body: Object}}
@@ -453,16 +470,35 @@ const saveSeenMatch = (matchId: number) => {
 function matchesPage(url: URL): MockResponse {
     const limit = Number(url.searchParams.get('limit') ?? 12);
     const cursor = url.searchParams.get('cursor');
+    const name = (url.searchParams.get('name') ?? '').trim().toLowerCase();
+    const sex = url.searchParams.get('sex') ?? 'all';
+    const ageFrom = intParam(url, 'age_from');
+    const ageTo = intParam(url, 'age_to');
 
-    if (!Number.isInteger(limit) || limit < 1 || limit > MATCHES_LIMIT_MAX) {
+    const isInvalidAge = (age: number | null) => age !== null && !Number.isInteger(age);
+
+    if (
+        !Number.isInteger(limit) ||
+        limit < 1 ||
+        limit > MATCHES_LIMIT_MAX ||
+        !['all', 'male', 'female'].includes(sex) ||
+        isInvalidAge(ageFrom) ||
+        isInvalidAge(ageTo) ||
+        (ageFrom !== null && ageTo !== null && ageFrom > ageTo)
+    ) {
         return error(400, 'VALIDATION_ERROR', 'Некорректные данные');
     }
 
     const seen = loadSeenMatches();
+    const filtered = MATCH_ITEMS.filter((match, index) => {
+        if (name && !match.name?.toLowerCase().includes(name)) return false;
+        if (sex !== 'all' && MALE_MATCH_INDEXES.includes(index) !== (sex === 'male')) return false;
+        if (ageFrom !== null && (match.age === null || match.age < ageFrom)) return false;
+        if (ageTo !== null && (match.age === null || match.age > ageTo)) return false;
+        return true;
+    });
     const rest =
-        cursor === null
-            ? MATCH_ITEMS
-            : MATCH_ITEMS.filter((match) => match.match_id < Number(cursor));
+        cursor === null ? filtered : filtered.filter((match) => match.match_id < Number(cursor));
     const items = rest
         .slice(0, limit)
         .map((match) => ({ ...match, is_new: match.is_new && !seen.includes(match.match_id) }));
@@ -471,7 +507,7 @@ function matchesPage(url: URL): MockResponse {
     return {
         status: 200,
         body: {
-            total: MATCH_ITEMS.length,
+            total: filtered.length,
             items,
             next_cursor: hasMore ? items[items.length - 1].match_id : null,
         },

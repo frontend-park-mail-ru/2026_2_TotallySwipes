@@ -254,6 +254,10 @@ export interface MatchesPage {
 export interface MatchesParams {
     limit?: number;
     cursor?: Cursor;
+    name?: string;
+    sex?: SearchSex;
+    age_from?: number;
+    age_to?: number;
 }
 
 export interface ChatSummary {

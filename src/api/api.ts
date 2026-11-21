@@ -564,8 +564,27 @@ export function sendSwipe(targetUserId: number, direction: SwipeAction) {
     });
 }
 
-export function getMatches({ limit = 12, cursor }: MatchesParams = {}): Promise<MatchesPage> {
-    return request<MatchesPage>('/matches', { query: { limit, cursor } });
+/**
+ * @param {Object} [params]
+ * @param {number} [params.limit]
+ * @param {number} [params.cursor]
+ * @param {string} [params.name] - Часть имени, без значения или пустая строка - без поиска по имени.
+ * @param {string} [params.sex] - male, female или all.
+ * @param {number} [params.age_from]
+ * @param {number} [params.age_to]
+ * @returns {Promise<Object>} Страница симпатий, total считается по фильтру.
+ */
+export function getMatches({
+    limit = 12,
+    cursor,
+    name,
+    sex,
+    age_from,
+    age_to,
+}: MatchesParams = {}): Promise<MatchesPage> {
+    return request<MatchesPage>('/matches', {
+        query: { limit, cursor, name: name || undefined, sex, age_from, age_to },
+    });
 }
 
 export function sendMatchSeen(matchId: number) {
