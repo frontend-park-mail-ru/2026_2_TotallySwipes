@@ -343,6 +343,32 @@ export function validateSearchAge(from: string, to: string): string | null {
 }
 
 /**
+ * Проверяет возраст в поиске по симпатиям: в отличие от фильтра ленты оба значения
+ * необязательны, можно указать только одно из них.
+ *
+ * @param from - Возраст "от", пустая строка - не задан.
+ * @param to - Возраст "до", пустая строка - не задан.
+ * @returns Текст ошибки или `null`, если ошибки нет.
+ */
+export function validateOptionalSearchAge(from: string, to: string): string | null {
+    const values = [from.trim(), to.trim()].filter((value) => value !== '');
+
+    if (values.some((value) => !/^\d{1,3}$/.test(value))) {
+        return `Укажите возраст от ${SEARCH_AGE_MIN} до ${SEARCH_AGE_MAX}.`;
+    }
+
+    if (values.some((value) => Number(value) < SEARCH_AGE_MIN || Number(value) > SEARCH_AGE_MAX)) {
+        return `Возраст должен быть от ${SEARCH_AGE_MIN} до ${SEARCH_AGE_MAX}.`;
+    }
+
+    if (values.length === 2 && Number(values[1]) < Number(values[0])) {
+        return 'Возраст "от" не может быть больше возраста "до".';
+    }
+
+    return null;
+}
+
+/**
  * Валидирует файл фото.
  *
  * @param file - Выбранный файл.

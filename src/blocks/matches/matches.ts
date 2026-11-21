@@ -4,6 +4,7 @@ import { getElement } from '../../utils/dom.js';
 import { pluralize } from '../../utils/format.js';
 import { MATCH_COLORS, PHOTO_PLACEHOLDER } from '../../icons';
 import { matchCardTemplate, type MatchCardData } from '../match-card/match-card';
+import { initMatchesFilter, matchesFilterTemplate } from './__filter/matches__filter';
 import { showModal } from '../modal/modal';
 import { isNetworkError, showOfflineToast } from '../../network';
 import { isPlaceSearchEnabled } from '../../feature-flags.js';
@@ -58,7 +59,7 @@ export function renderMatchesPage(root: HTMLElement) {
     const page: HTMLElement = document.createElement('section');
     page.className = 'matches';
 
-    page.innerHTML = matchesHbs();
+    page.innerHTML = matchesHbs({ filter: matchesFilterTemplate() });
 
     root.append(page);
 
@@ -87,6 +88,8 @@ export function renderMatchesPage(root: HTMLElement) {
     moreButton.addEventListener('click', loadMore);
 
     const unsubscribe = subscribeToRuntimeConfig(syncMeetups);
+
+    initMatchesFilter(page, { onApply: () => {} });
 
     loadMore();
 
