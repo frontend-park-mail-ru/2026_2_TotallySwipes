@@ -5,10 +5,17 @@
     flex-direction: column;
     gap: 16px;
     box-sizing: border-box;
-    padding: 24px 32px;
+    padding: 25px 32px 24px;
 }
 
 .matches__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+}
+
+.matches__heading {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -29,7 +36,7 @@
     display: grid;
     gap: 24px;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
-    padding-top: 24px;
+    padding-top: 11px;
 }
 
 .matches__more {
@@ -86,7 +93,11 @@
 
     .matches__header {
         gap: 4px 12px;
-        padding-block: 21.5px;
+        padding-block: 16px 24px;
+    }
+
+    .matches__heading {
+        gap: 4px 12px;
     }
 
     .matches__grid {
