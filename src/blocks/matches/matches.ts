@@ -4,7 +4,11 @@ import { getElement } from '../../utils/dom.js';
 import { pluralize } from '../../utils/format.js';
 import { MATCH_COLORS, PHOTO_PLACEHOLDER } from '../../icons';
 import { matchCardTemplate, type MatchCardData } from '../match-card/match-card';
-import { initMatchesFilter, matchesFilterTemplate } from './__filter/matches__filter';
+import {
+    initMatchesFilter,
+    matchesFilterTemplate,
+    type MatchesFilter,
+} from './__filter/matches__filter';
 import { showModal } from '../modal/modal';
 import { isNetworkError, showOfflineToast } from '../../network';
 import { isPlaceSearchEnabled } from '../../feature-flags.js';
@@ -27,6 +31,7 @@ interface MathesState {
     profiles: MatchCardData[];
     nextCursor: Cursor | null;
     offset: number;
+    filter: MatchesFilter;
 }
 
 function toMatchView(item: Match, offset: number): MatchCardData {
@@ -55,7 +60,10 @@ export function renderMatchesPage(root: HTMLElement) {
         profiles: [],
         nextCursor: null,
         offset: 0,
+        filter: {},
     };
+
+    let listId = 0;
     const page: HTMLElement = document.createElement('section');
     page.className = 'matches';
 
@@ -89,7 +97,7 @@ export function renderMatchesPage(root: HTMLElement) {
 
     const unsubscribe = subscribeToRuntimeConfig(syncMeetups);
 
-    initMatchesFilter(page, { onApply: () => {} });
+    initMatchesFilter(page, { onApply: applyFilter });
 
     loadMore();
 
@@ -111,13 +119,35 @@ export function renderMatchesPage(root: HTMLElement) {
         });
     }
 
+    /**
+     * Начинает список заново с новыми условиями поиска.
+     *
+     * @param {MatchesFilter} filter - Пустой объект -- без поиска.
+     */
+    function applyFilter(filter: MatchesFilter) {
+        listId++;
+        state.filter = filter;
+        state.nextCursor = null;
+        state.offset = 0;
+        state.isLoading = false;
+        gridElement.innerHTML = '';
+        moreText.textContent = MORE_TEXT;
+        moreButton.classList.add('matches__more_hidden');
+        loadMore();
+    }
+
     function loadMore() {
         if (state.isLoading) return;
 
+        const currentListId = listId;
+        const isActual = () => currentListId === listId;
+
         state.isLoading = true;
         moreButton.disabled = true;
-        getMatches({ cursor: state.nextCursor ?? undefined })
+        getMatches({ ...state.filter, cursor: state.nextCursor ?? undefined })
             .then(({ total, items, next_cursor: nextCursor }) => {
+                if (!isActual()) return;
+
                 const html = items
                     .map((match, i) =>
                         matchCardTemplate('matches__item', toMatchView(match, state.offset + i)),
@@ -136,7 +166,7 @@ export function renderMatchesPage(root: HTMLElement) {
             })
             .catch((error) => {
                 console.error('Не удалось загрузить симпатии:', error);
-                if (!page.isConnected) return;
+                if (!page.isConnected || !isActual()) return;
 
                 if (isNetworkError(error)) {
                     showOfflineToast();
@@ -147,6 +177,8 @@ export function renderMatchesPage(root: HTMLElement) {
                 }
             })
             .finally(() => {
+                if (!isActual()) return;
+
                 state.isLoading = false;
                 moreButton.disabled = false;
             });
