@@ -50,6 +50,7 @@ export function initMatchesFilter(root: HTMLElement, { onApply }: MatchesFilterP
     const filterElement = getElement(root, '.matches__filter');
     const button = getElement<HTMLButtonElement>(filterElement, '.matches__filter-button');
     const form = getElement<HTMLFormElement>(filterElement, '.matches__filter-panel');
+    const closeButton = getElement<HTMLButtonElement>(form, '.matches__filter-close');
     const resetButton = getElement<HTMLButtonElement>(form, '.matches__filter-reset');
     const submitButton = getElement<HTMLButtonElement>(form, '.matches__filter-submit');
     const nameInput = form.elements.namedItem('name') as HTMLInputElement;
@@ -110,6 +111,11 @@ export function initMatchesFilter(root: HTMLElement, { onApply }: MatchesFilterP
         } else {
             close();
         }
+    });
+
+    closeButton.addEventListener('click', () => {
+        close();
+        button.focus();
     });
 
     form.addEventListener('input', updateValidity);
