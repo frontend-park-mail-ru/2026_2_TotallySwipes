@@ -57,8 +57,13 @@
     text-decoration: none;
 }
 
-.matches_empty .matches__empty {
+.matches_empty .matches__empty_view_default,
+.matches_empty.matches_filtered .matches__empty_view_search {
     display: block;
+}
+
+.matches_empty.matches_filtered .matches__empty_view_default {
+    display: none;
 }
 
 .matches_empty .matches__grid,

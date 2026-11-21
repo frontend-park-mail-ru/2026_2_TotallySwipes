@@ -43,6 +43,8 @@ export function matchesFilterTemplate(): string {
  * @param {Object} params
  * @param {function(MatchesFilter): void} params.onApply - Вызывается по "Показать симпатии"
  *     с условиями поиска и по "Сбросить" с пустым объектом.
+ * @returns {{reset: function(): void}} reset - Сбрасывает поиск снаружи, например из заглушки
+ *     "Никого не нашли": так же, как кнопка "Сбросить".
  */
 export function initMatchesFilter(root: HTMLElement, { onApply }: MatchesFilterParams) {
     const filterElement = getElement(root, '.matches__filter');
@@ -112,13 +114,15 @@ export function initMatchesFilter(root: HTMLElement, { onApply }: MatchesFilterP
 
     form.addEventListener('input', updateValidity);
 
-    resetButton.addEventListener('click', () => {
+    function reset() {
         nameInput.value = '';
         fillSearchFilter(form, {});
         updateValidity();
         close();
         onApply({});
-    });
+    }
+
+    resetButton.addEventListener('click', reset);
 
     form.addEventListener('submit', (event) => {
         event.preventDefault();
@@ -129,4 +133,6 @@ export function initMatchesFilter(root: HTMLElement, { onApply }: MatchesFilterP
     });
 
     fillSearchFilter(form, {});
+
+    return { reset };
 }

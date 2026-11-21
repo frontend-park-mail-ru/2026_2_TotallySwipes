@@ -75,6 +75,7 @@ export function renderMatchesPage(root: HTMLElement) {
     const moreButton = getElement<HTMLButtonElement>(page, '.matches__more');
     const moreText = getElement(moreButton, '.button__text');
     const countElement = getElement(page, '.matches__count');
+    const resetSearchButton = getElement(page, '.matches__reset');
 
     gridElement.addEventListener('click', (event) => {
         if (!(event.target instanceof Element) || !event.target.closest('a, button')) return;
@@ -97,7 +98,8 @@ export function renderMatchesPage(root: HTMLElement) {
 
     const unsubscribe = subscribeToRuntimeConfig(syncMeetups);
 
-    initMatchesFilter(page, { onApply: applyFilter });
+    const { reset } = initMatchesFilter(page, { onApply: applyFilter });
+    resetSearchButton.addEventListener('click', reset);
 
     loadMore();
 
@@ -131,6 +133,7 @@ export function renderMatchesPage(root: HTMLElement) {
         state.offset = 0;
         state.isLoading = false;
         gridElement.innerHTML = '';
+        page.classList.remove('matches_empty');
         moreText.textContent = MORE_TEXT;
         moreButton.classList.add('matches__more_hidden');
         loadMore();
@@ -163,6 +166,7 @@ export function renderMatchesPage(root: HTMLElement) {
                 const word = pluralize(total, 'взаимная', 'взаимные', 'взаимных');
                 countElement.textContent = `${total} ${word}`;
                 page.classList.toggle('matches_empty', state.offset === 0);
+                page.classList.toggle('matches_filtered', Object.keys(state.filter).length > 0);
             })
             .catch((error) => {
                 console.error('Не удалось загрузить симпатии:', error);
