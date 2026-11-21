@@ -40,9 +40,13 @@
     left: 8px;
     right: 8px;
     gap: 8px;
-    transform: translateY(116px);
+    transform: translateY(var(--match-card-shift, 116px));
     transition: transform 0.3s;
     pointer-events: none;
+}
+
+.match-card__bottom_no-meetup {
+    --match-card-shift: 64px;
 }
 
 .match-card:is(:hover, :focus-within) .match-card__bottom {

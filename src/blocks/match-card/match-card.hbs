@@ -9,7 +9,7 @@
             {{{waitingPill}}}
         </div>
 
-        <div class="match-card__bottom">
+        <div class="match-card__bottom{{#unless canMeetup}} match-card__bottom_no-meetup{{/unless}}">
             <div class="match-card__info">
                 <span class="match-card__name">{{name}}</span><span class="match-card__age">,&nbsp;{{age}}</span>
             </div>
