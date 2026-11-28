@@ -23,6 +23,7 @@ import {
 import { createChatSocket } from './api/chat-socket.js';
 import { createChatSummary } from './chat-summary.js';
 import { updateSidebarUnreadCount } from './blocks/sidebar/sidebar.js';
+import { startRuntimeConfig, stopRuntimeConfig } from './runtime-config.js';
 
 const GUEST_PATHS = ['/login', '/register'];
 const ONBOARDING_PATH = '/register';
@@ -114,20 +115,27 @@ function startApp() {
         }
 
         endChatSession();
+        stopRuntimeConfig();
 
         setAuthenticated(false);
         router.go('/login', { replace: true });
     });
 
     /**
-     * При входе обновляет сессию и отправляет на главную страницу.
+     * При входе обновляет сессию и возвращает в админку или на главную страницу.
      *
      * @param response - Ответ бэкенда на вход.
      */
     function handleLogin(response: AuthResponse) {
         setAuthenticated(true, response.missing);
+        if (new URLSearchParams(location.search).get('next') === '/admin/') {
+            location.replace('/admin/');
+            return;
+        }
+
         router.go('/');
         startChatSession();
+        startRuntimeConfig();
     }
 
     /**
@@ -149,8 +157,10 @@ function startApp() {
             await restoreSession();
             if (isAuthenticated()) {
                 startChatSession();
+                startRuntimeConfig();
             } else {
                 endChatSession();
+                stopRuntimeConfig();
             }
         } catch (error) {
             console.error('Не удалось проверить сессию после регистрации:', error);
@@ -185,6 +195,7 @@ function startApp() {
         try {
             await logout();
             endChatSession();
+            stopRuntimeConfig();
         } catch (error) {
             console.error('Не удалось завершить сессию на сервере:', error);
             if (isNetworkError(error)) {
@@ -266,6 +277,9 @@ function startApp() {
 
     router.start();
     startChatSession();
+    if (isAuthenticated()) {
+        startRuntimeConfig();
+    }
 }
 
 /**

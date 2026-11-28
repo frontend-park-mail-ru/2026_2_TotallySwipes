@@ -1,36 +1,633 @@
-import type { AdminUser, ConfigListItem } from './admin-api.types.js';
+import type { MockHandler, MockResponse, MockRoute } from '../../api/mocks.js';
+import type { ClientConfig } from '../../api/api.types.js';
+import type {
+    Config,
+    ConfigCreate,
+    ConfigDetails,
+    ConfigKind,
+    ConfigUpdate,
+    ConfigValue,
+    NumberConstraints,
+    Override,
+    OverrideUpsert,
+    Scope,
+    ScopeInfo,
+    UserRef,
+    ValueType,
+} from './admin-api.types.js';
 
-export const mockAdmin: AdminUser = { user_id: 1, email: 'admin@swipes.ru' };
-export const mockScopes = ['frontend', 'gateway', 'auth', 'profile', 'matching', 'chat'];
+// Моки OnlineConf хранят правки в localStorage. Сброс — localStorage.removeItem('mock-admin-store').
+// Имитировать 403 можно через localStorage.setItem('mock-admin-forbidden', '1').
+const FORBIDDEN_KEY = 'mock-admin-forbidden';
+const STORE_KEY = 'mock-admin-store';
 
-const updatedAt = new Date().toISOString();
+// ID совпадает с моковым аккаунтом продукта, чтобы персональное правило действовало и в продукте.
+const ADMIN: UserRef = { user_id: 1, email: 'admin@swipes.ru' };
 
-export const mockConfigs: readonly ConfigListItem[] = [
-    {
-        key: 'profile.photo_upload_policy',
-        scope: 'profile',
-        kind: 'config',
-        value_type: 'json',
-        value: {
-            max_file_size_mb: 5,
-            allowed_mime_types: ['image/jpeg', 'image/png', 'image/webp'],
-        },
-        rollout_percent: null,
-        client_visible: true,
-        description: 'Лимит размера и разрешённые форматы фотографий профиля',
-        updated_at: updatedAt,
-        updated_by: mockAdmin,
-    },
-    {
-        key: 'matching.timepad_enabled',
-        scope: 'matching',
-        kind: 'flag',
-        value_type: 'bool',
-        value: true,
-        rollout_percent: 10,
-        client_visible: true,
-        description: 'Создание нового подбора мест через Timepad',
-        updated_at: updatedAt,
-        updated_by: mockAdmin,
-    },
+const SCOPES: ScopeInfo[] = [
+    { scope: 'frontend', title: 'Продуктовый фронт' },
+    { scope: 'gateway', title: 'Gateway' },
+    { scope: 'auth', title: 'Auth' },
+    { scope: 'profile', title: 'Profile' },
+    { scope: 'matching', title: 'Matching' },
+    { scope: 'chat', title: 'Chat' },
 ];
+
+const KINDS: ConfigKind[] = ['flag', 'config'];
+const VALUE_TYPES: ValueType[] = ['bool', 'number', 'string', 'array', 'json'];
+
+const NAME_PATTERN = /^[a-z0-9_]{1,64}$/;
+const MAX_STRING_LENGTH = 4096;
+const MAX_DESCRIPTION_LENGTH = 1000;
+const PHOTO_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_OVERRIDES = 10_000;
+
+const USERS: UserRef[] = [
+    ADMIN,
+    { user_id: 104, email: 'tester@swipes.ru' },
+    { user_id: 230, email: 'no-timepad@swipes.ru' },
+    { user_id: 311, email: 'anna@swipes.ru' },
+    { user_id: 412, email: 'boris@swipes.ru' },
+];
+
+interface MockStore {
+    /** Растёт при каждой записи и передаётся в продуктовом GET /config. */
+    revision: number;
+    configs: Config[];
+    overrides: Record<number, Override[]>;
+}
+
+const INITIAL_STORE: MockStore = {
+    revision: 1,
+    configs: [
+        {
+            id: 12,
+            scope: 'matching',
+            name: 'timepad_enabled',
+            key: 'matching.timepad_enabled',
+            kind: 'flag',
+            value_type: 'bool',
+            value: true,
+            rollout_percent: 10,
+            constraints: null,
+            rollout_policy_id: null,
+            rollout: null,
+            client_visible: true,
+            description:
+                'Подбор мест для свидания через Timepad. Кнопка на фронте и создание подбора на бэке.',
+            version: 3,
+            overrides_count: 2,
+            created_at: '2026-11-28T10:40:00Z',
+            updated_at: '2026-11-28T12:30:00Z',
+            updated_by: ADMIN,
+        },
+        {
+            id: 14,
+            scope: 'profile',
+            name: 'photo_upload_policy',
+            key: 'profile.photo_upload_policy',
+            kind: 'config',
+            value_type: 'json',
+            value: {
+                max_file_size_mb: 5,
+                allowed_mime_types: ['image/jpeg', 'image/png', 'image/webp'],
+            },
+            rollout_percent: null,
+            constraints: null,
+            rollout_policy_id: null,
+            rollout: null,
+            client_visible: true,
+            description: 'Допустимые форматы и размер фото',
+            version: 1,
+            overrides_count: 0,
+            created_at: '2026-11-28T10:40:00Z',
+            updated_at: '2026-11-28T10:40:00Z',
+            updated_by: ADMIN,
+        },
+    ],
+    overrides: {
+        12: [
+            {
+                user_id: 104,
+                email: 'tester@swipes.ru',
+                enabled: true,
+                created_at: '2026-11-28T12:35:00Z',
+                created_by: ADMIN,
+            },
+            {
+                user_id: 230,
+                email: 'no-timepad@swipes.ru',
+                enabled: false,
+                created_at: '2026-11-28T12:36:00Z',
+                created_by: ADMIN,
+            },
+        ],
+    },
+};
+
+function loadStore(): MockStore {
+    const saved = localStorage.getItem(STORE_KEY);
+    return saved ? JSON.parse(saved) : structuredClone(INITIAL_STORE);
+}
+
+const store = loadStore();
+
+function saveStore() {
+    store.revision = (store.revision ?? 0) + 1;
+    localStorage.setItem(STORE_KEY, JSON.stringify(store));
+}
+
+const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+function error(
+    status: number,
+    code: string,
+    message: string,
+    fields?: Record<string, string>,
+): MockResponse {
+    return { status, body: { error: { code, message, fields } } };
+}
+
+const notFound = () => error(404, 'NOT_FOUND', 'Настройка не найдена');
+const versionConflict = () =>
+    error(409, 'VERSION_CONFLICT', 'Настройку уже изменили, обновите страницу');
+const validationError = (fields: Record<string, string>) =>
+    error(400, 'VALIDATION_ERROR', 'Некорректные данные', fields);
+
+const isForbidden = () => localStorage.getItem(FORBIDDEN_KEY) === '1';
+const forbidden = () => error(403, 'FORBIDDEN', 'Нет доступа к админке');
+
+/** Проверяет права администратора. За 401 без сессии отвечает checkAccess. */
+function adminOnly(handler: MockHandler): MockRoute {
+    return function (url, request) {
+        return isForbidden() ? forbidden() : handler(url, request);
+    };
+}
+
+/** ID настройки стоит после /configs/, включая маршруты исключений. */
+function findConfig(url: URL): Config | undefined {
+    const segments = url.pathname.split('/');
+    const id = Number(segments[segments.indexOf('configs') + 1]);
+    return store.configs.find((config) => config.id === id);
+}
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function numberError(value: number, constraints: NumberConstraints | null): string | null {
+    const { min, max, integer } = constraints ?? {};
+    const hasMin = min !== undefined && min !== null;
+    const hasMax = max !== undefined && max !== null;
+
+    const fits =
+        (!integer || Number.isInteger(value)) &&
+        (!hasMin || value >= min) &&
+        (!hasMax || value <= max);
+    if (fits) {
+        return null;
+    }
+
+    let range = '';
+    if (hasMin && hasMax) {
+        range = ` от ${min} до ${max}`;
+    } else if (hasMin) {
+        range = ` не меньше ${min}`;
+    } else if (hasMax) {
+        range = ` не больше ${max}`;
+    }
+
+    return `Значение должно быть ${integer ? 'целым числом' : 'числом'}${range}`;
+}
+
+function valueError(
+    valueType: ValueType,
+    value: unknown,
+    constraints: NumberConstraints | null,
+): string | null {
+    switch (valueType) {
+        case 'bool':
+            return typeof value === 'boolean' ? null : 'Значение должно быть true или false';
+        case 'number':
+            if (typeof value !== 'number' || !Number.isFinite(value)) {
+                return 'Значение должно быть числом';
+            }
+            return numberError(value, constraints);
+        case 'string':
+            if (typeof value !== 'string') {
+                return 'Значение должно быть строкой';
+            }
+            return value.length <= MAX_STRING_LENGTH
+                ? null
+                : `Строка должна быть не длиннее ${MAX_STRING_LENGTH} символов`;
+        case 'array':
+            return Array.isArray(value) ? null : 'Значение должно быть JSON-массивом';
+        case 'json':
+            return isPlainObject(value) ? null : 'Значение должно быть JSON-объектом';
+    }
+}
+
+function photoPolicyError(value: Record<string, unknown>): string | null {
+    const size = value.max_file_size_mb;
+    if (typeof size !== 'number' || !Number.isInteger(size) || size < 1 || size > 10) {
+        return 'max_file_size_mb: целое число от 1 до 10';
+    }
+
+    const types = value.allowed_mime_types;
+    const typesFit =
+        Array.isArray(types) &&
+        types.length > 0 &&
+        types.every((type) => PHOTO_MIME_TYPES.includes(type));
+    if (!typesFit) {
+        return `allowed_mime_types: поддерживаются только ${PHOTO_MIME_TYPES.join(', ')}`;
+    }
+
+    return null;
+}
+
+function fullValueError(
+    key: string,
+    valueType: ValueType,
+    value: unknown,
+    constraints: NumberConstraints | null,
+): string | null {
+    const typeError = valueError(valueType, value, constraints);
+    if (typeError) {
+        return typeError;
+    }
+
+    if (key === 'profile.photo_upload_policy') {
+        return photoPolicyError(value as Record<string, unknown>);
+    }
+
+    return null;
+}
+
+function rolloutError(kind: ConfigKind, percent: unknown): string | null {
+    if (kind === 'config') {
+        return percent === undefined || percent === null ? null : 'У конфига нет процента раскатки';
+    }
+
+    const fits =
+        typeof percent === 'number' && Number.isInteger(percent) && percent >= 0 && percent <= 100;
+    return fits ? null : 'Процент должен быть целым числом от 0 до 100';
+}
+
+function descriptionError(description: unknown): string | null {
+    if (description === undefined) {
+        return null;
+    }
+
+    return typeof description === 'string' && description.length <= MAX_DESCRIPTION_LENGTH
+        ? null
+        : `Описание должно быть не длиннее ${MAX_DESCRIPTION_LENGTH} символов`;
+}
+
+function validateCreate(data: ConfigCreate): Record<string, string> {
+    const fields: Record<string, string> = {};
+
+    if (!SCOPES.some((item) => item.scope === data.scope)) {
+        fields.scope = 'Неизвестный scope';
+    }
+    if (typeof data.name !== 'string' || !NAME_PATTERN.test(data.name)) {
+        fields.name = 'Только латиница в нижнем регистре, цифры и _, до 64 символов';
+    }
+    if (!KINDS.includes(data.kind)) {
+        fields.kind = 'Тип записи -- flag или config';
+    }
+    if (!VALUE_TYPES.includes(data.value_type)) {
+        fields.value_type = 'Неизвестный тип значения';
+    } else if (data.kind === 'flag' && data.value_type !== 'bool') {
+        fields.value_type = 'У флага тип значения только bool';
+    }
+
+    if (!fields.value_type) {
+        const key = `${data.scope}.${data.name}`;
+        const message = fullValueError(key, data.value_type, data.value, data.constraints ?? null);
+        if (message) {
+            fields.value = message;
+        }
+    }
+
+    if (!fields.kind) {
+        const message = rolloutError(data.kind, data.rollout_percent);
+        if (message) {
+            fields.rollout_percent = message;
+        }
+    }
+
+    const description = descriptionError(data.description);
+    if (description) {
+        fields.description = description;
+    }
+
+    return fields;
+}
+
+function validateUpdate(config: Config, data: ConfigUpdate): Record<string, string> {
+    const fields: Record<string, string> = {};
+    const constraints = data.constraints === undefined ? config.constraints : data.constraints;
+    const percent =
+        data.rollout_percent === undefined ? config.rollout_percent : data.rollout_percent;
+
+    const value = fullValueError(config.key, config.value_type, data.value, constraints);
+    if (value) {
+        fields.value = value;
+    }
+
+    const rollout = rolloutError(config.kind, percent);
+    if (rollout) {
+        fields.rollout_percent = rollout;
+    }
+
+    if (typeof data.client_visible !== 'boolean') {
+        fields.client_visible = 'Нужно true или false';
+    }
+
+    const description = descriptionError(data.description ?? '');
+    if (description) {
+        fields.description = description;
+    }
+
+    if (typeof data.version !== 'number') {
+        fields.version = 'Нужна версия из последнего GET';
+    }
+
+    return fields;
+}
+
+function listConfigs(url: URL): MockResponse {
+    const scope = url.searchParams.get('scope') as Scope | null;
+    const kind = url.searchParams.get('kind') as ConfigKind | null;
+    const q = url.searchParams.get('q')?.toLowerCase();
+
+    const items = store.configs
+        .filter(
+            (config) =>
+                (!scope || config.scope === scope) &&
+                (!kind || config.kind === kind) &&
+                (!q || config.key.toLowerCase().includes(q)),
+        )
+        .sort((a, b) => a.key.localeCompare(b.key));
+
+    return { status: 200, body: { items } };
+}
+
+function getConfig(url: URL): MockResponse {
+    const config = findConfig(url);
+    if (!config) {
+        return notFound();
+    }
+
+    const details: ConfigDetails = { ...config, overrides: store.overrides[config.id] ?? [] };
+    return { status: 200, body: details };
+}
+
+function createConfig(_url: URL, { body }: { body: unknown }): MockResponse {
+    const data = body as ConfigCreate;
+
+    const fields = validateCreate(data);
+    if (Object.keys(fields).length > 0) {
+        return validationError(fields);
+    }
+
+    const key = `${data.scope}.${data.name}`;
+    if (store.configs.some((config) => config.key === key)) {
+        return error(409, 'ALREADY_EXISTS', `Настройка ${key} уже существует`);
+    }
+
+    const timestamp = now();
+    const config: Config = {
+        id: Math.max(0, ...store.configs.map((item) => item.id)) + 1,
+        scope: data.scope,
+        name: data.name,
+        key,
+        kind: data.kind,
+        value_type: data.value_type,
+        value: data.value as ConfigValue,
+        rollout_percent: data.kind === 'flag' ? (data.rollout_percent ?? null) : null,
+        constraints: data.value_type === 'number' ? (data.constraints ?? null) : null,
+        rollout_policy_id: null,
+        rollout: null,
+        client_visible: data.client_visible ?? false,
+        description: data.description ?? '',
+        version: 1,
+        overrides_count: 0,
+        created_at: timestamp,
+        updated_at: timestamp,
+        updated_by: ADMIN,
+    };
+
+    store.configs.push(config);
+    saveStore();
+
+    return { status: 201, body: config };
+}
+
+function updateConfig(url: URL, { body }: { body: unknown }): MockResponse {
+    const config = findConfig(url);
+    if (!config) {
+        return notFound();
+    }
+
+    const data = body as ConfigUpdate;
+    const fields = validateUpdate(config, data);
+    if (Object.keys(fields).length > 0) {
+        return validationError(fields);
+    }
+
+    if (data.version !== config.version) {
+        return versionConflict();
+    }
+
+    if (config.kind === 'flag' && data.rollout_percent !== undefined) {
+        config.rollout_percent = data.rollout_percent;
+    }
+    if (config.value_type === 'number' && data.constraints !== undefined) {
+        config.constraints = data.constraints;
+    }
+    config.value = data.value;
+    config.client_visible = data.client_visible;
+    config.description = data.description ?? '';
+    config.version += 1;
+    config.updated_at = now();
+    config.updated_by = ADMIN;
+    saveStore();
+
+    return { status: 200, body: config };
+}
+
+function deleteConfig(url: URL): MockResponse {
+    const config = findConfig(url);
+    if (!config) {
+        return notFound();
+    }
+
+    const version = Number(url.searchParams.get('version'));
+    if (!Number.isInteger(version) || version < 1) {
+        return validationError({ version: 'Нужна версия из последнего GET' });
+    }
+    if (version !== config.version) {
+        return versionConflict();
+    }
+
+    store.configs = store.configs.filter((item) => item.id !== config.id);
+    delete store.overrides[config.id];
+    saveStore();
+
+    return { status: 204 };
+}
+
+function validateOverride(data: OverrideUpsert): Record<string, string> {
+    const fields: Record<string, string> = {};
+    const { user_id: userId, email } = data;
+
+    if (userId !== undefined && email !== undefined) {
+        fields.email = 'Укажите что-то одно: email или user_id';
+    } else if (userId === undefined && email === undefined) {
+        fields.email = 'Укажите email или user_id';
+    } else if (userId !== undefined) {
+        if (!Number.isInteger(userId) || userId < 1) {
+            fields.user_id = 'ID должен быть целым числом больше 0';
+        }
+    } else if (typeof email !== 'string' || !email.includes('@')) {
+        fields.email = 'Некорректный email';
+    }
+
+    if (typeof data.enabled !== 'boolean') {
+        fields.enabled = 'Нужно true или false';
+    }
+
+    return fields;
+}
+
+function findUser(data: OverrideUpsert): UserRef | undefined {
+    if (data.user_id !== undefined) {
+        return USERS.find((user) => user.user_id === data.user_id);
+    }
+
+    const email = data.email?.trim().toLowerCase();
+    return USERS.find((user) => user.email === email);
+}
+
+/** При обновлении правила сохраняет исходные время создания и автора. */
+function upsertOverride(url: URL, { body }: { body: unknown }): MockResponse {
+    const config = findConfig(url);
+    if (!config) {
+        return notFound();
+    }
+    if (config.kind !== 'flag') {
+        return error(400, 'NOT_A_FLAG', 'Исключения доступны только для флагов');
+    }
+
+    const data = body as OverrideUpsert;
+    const fields = validateOverride(data);
+    if (Object.keys(fields).length > 0) {
+        return validationError(fields);
+    }
+
+    const user = findUser(data);
+    if (!user) {
+        return error(404, 'USER_NOT_FOUND', 'Пользователь не найден');
+    }
+
+    const overrides = (store.overrides[config.id] ??= []);
+    const existing = overrides.find((item) => item.user_id === user.user_id);
+
+    if (existing) {
+        existing.enabled = data.enabled;
+        saveStore();
+        return { status: 200, body: existing };
+    }
+
+    if (overrides.length >= MAX_OVERRIDES) {
+        return error(
+            400,
+            'TOO_MANY_OVERRIDES',
+            'Слишком много исключений (максимум 10000). Используйте процент раскатки',
+        );
+    }
+
+    const override: Override = {
+        user_id: user.user_id,
+        email: user.email,
+        enabled: data.enabled,
+        created_at: now(),
+        created_by: ADMIN,
+    };
+    overrides.push(override);
+    config.overrides_count = overrides.length;
+    saveStore();
+
+    return { status: 200, body: override };
+}
+
+function deleteOverride(url: URL): MockResponse {
+    const config = findConfig(url);
+    if (!config) {
+        return notFound();
+    }
+
+    const userId = Number(url.pathname.split('/').pop());
+    const overrides = store.overrides[config.id] ?? [];
+    store.overrides[config.id] = overrides.filter((item) => item.user_id !== userId);
+    config.overrides_count = store.overrides[config.id].length;
+    saveStore();
+
+    return { status: 204 };
+}
+
+// mockFetch заменяет числовые сегменты пути на {id}.
+export const ADMIN_MOCK_ROUTES: Record<string, MockRoute> = {
+    'GET /api/v1/admin/me': adminOnly(() => ({ status: 200, body: ADMIN })),
+    'GET /api/v1/admin/scopes': adminOnly(() => ({ status: 200, body: { items: SCOPES } })),
+    'GET /api/v1/admin/configs': adminOnly(listConfigs),
+    'POST /api/v1/admin/configs': adminOnly(createConfig),
+    'GET /api/v1/admin/configs/{id}': adminOnly(getConfig),
+    'PUT /api/v1/admin/configs/{id}': adminOnly(updateConfig),
+    'DELETE /api/v1/admin/configs/{id}': adminOnly(deleteConfig),
+    'POST /api/v1/admin/configs/{id}/overrides': adminOnly(upsertOverride),
+    'DELETE /api/v1/admin/configs/{id}/overrides/{id}': adminOnly(deleteOverride),
+};
+
+/** Стабильный бакет мока. Бэкенд использует SHA-256, поэтому аудитория может различаться. */
+function mockBucket(flag: Config, userId: number): number {
+    let hash = 2166136261;
+    for (const char of `${flag.key}:${userId}`) {
+        hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+    }
+    return (hash >>> 0) % 10_000;
+}
+
+function evaluateFlag(flag: Config, overrides: Override[], userId: number | null): boolean {
+    if (flag.value === false || userId === null) {
+        return false;
+    }
+
+    const override = overrides.find((item) => item.user_id === userId);
+    if (override) {
+        return override.enabled;
+    }
+
+    return mockBucket(flag, userId) < (flag.rollout_percent ?? 0) * 100;
+}
+
+/** Перечитывает localStorage, чтобы подхватить изменения из другой вкладки. */
+export function clientConfigBody(userId: number | null): ClientConfig {
+    const current = loadStore();
+    const body: ClientConfig = { revision: current.revision ?? 0, flags: {}, config: {} };
+
+    for (const item of current.configs) {
+        if (!item.client_visible) {
+            continue;
+        }
+
+        if (item.kind === 'flag') {
+            const overrides = current.overrides[item.id] ?? [];
+            body.flags[item.key] = evaluateFlag(item, overrides, userId);
+        } else {
+            body.config[item.key] = item.value;
+        }
+    }
+
+    return body;
+}

@@ -1,7 +1,7 @@
 import { pillTemplate } from '../../../blocks/pill/pill.js';
 import type { AccentColor } from '../../../colors.js';
 import { getAllElements, getElement } from '../../../utils/dom.js';
-import type { ConfigListItem } from '../../api/admin-api.types.js';
+import type { Config } from '../../api/admin-api.types.js';
 import resultsHbs from './__results/config-list__results.hbs';
 import scopesHbs from './__scopes/config-list__scopes.hbs';
 import configListHbs from './config-list.hbs';
@@ -25,7 +25,7 @@ function flagPill(value: boolean, percent: number | null): string {
     return listPill(`${percent}%`, percent === 0 ? 'muted' : 'sun');
 }
 
-function configRow(item: ConfigListItem) {
+function configRow(item: Config) {
     const isFlag = item.kind === 'flag';
 
     return {
@@ -42,19 +42,12 @@ function configRow(item: ConfigListItem) {
     };
 }
 
-/**
- * Монтирует список и возвращает функцию обновления его записей.
- *
- * @param root - Контейнер блока.
- * @param scopes - Доступные скоупы.
- * @param onCreate - Открывает создание настройки в выбранном скоупе.
- * @returns Функция замены записей с сохранением поискового запроса и доступного скоупа.
- */
+/** Возвращает функцию обновления списка с сохранением поиска и доступного скоупа. */
 export function initConfigList(
     root: HTMLElement,
     scopes: readonly string[],
     onCreate: (scope: string) => void,
-): (items: readonly ConfigListItem[]) => void {
+): (items: readonly Config[]) => void {
     root.innerHTML = configListHbs();
 
     const searchForm = getElement<HTMLFormElement>(root, '.config-list__search');
@@ -62,7 +55,7 @@ export function initConfigList(
     const scopeGroup = getElement(root, '.config-list__scopes');
     const results = getElement(root, '.config-list__results');
     const create = getElement<HTMLButtonElement>(root, '.config-list__create');
-    let items: readonly ConfigListItem[] = [];
+    let items: readonly Config[] = [];
     let query = '';
     let selectedScope = '';
 

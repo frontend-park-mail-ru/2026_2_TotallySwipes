@@ -1,5 +1,6 @@
+import { ApiError } from '../../../api/api.js';
 import { getElement, type TypedForm } from '../../../utils/dom.js';
-import type { ConfigDraft, ConfigValue, ConfigValueType } from '../../api/admin-api.types.js';
+import type { ConfigCreate, ConfigValue, Scope, ValueType } from '../../api/admin-api.types.js';
 import configCreateHbs from './config-create.hbs';
 
 interface ConfigCreateFields {
@@ -12,10 +13,10 @@ interface ConfigCreateFields {
     client_visible: HTMLInputElement;
 }
 
-function parseValue(raw: string, type: ConfigValueType): ConfigValue {
+function parseValue(raw: string, type: ValueType): ConfigValue {
     if (type === 'string') return raw;
 
-    const value: ConfigValue = JSON.parse(raw);
+    const value: unknown = JSON.parse(raw);
     switch (type) {
         case 'bool':
             if (typeof value === 'boolean') return value;
@@ -27,7 +28,9 @@ function parseValue(raw: string, type: ConfigValueType): ConfigValue {
             if (Array.isArray(value)) return value;
             break;
         case 'json':
-            if (value !== null && typeof value === 'object' && !Array.isArray(value)) return value;
+            if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+                return value as Record<string, unknown>;
+            }
             break;
     }
     throw new Error('Значение не соответствует типу');
@@ -35,15 +38,16 @@ function parseValue(raw: string, type: ConfigValueType): ConfigValue {
 
 export function initConfigCreate(
     root: HTMLElement,
-    scopes: readonly string[],
-    onCreate: (draft: ConfigDraft) => string | null,
+    scopes: readonly Scope[],
+    onCreate: (draft: ConfigCreate) => Promise<void>,
 ): (scope: string) => void {
     root.innerHTML = configCreateHbs({ scopes });
 
     const dialog = getElement<HTMLDialogElement>(root, '.config-create');
     const form = getElement<TypedForm<ConfigCreateFields>>(dialog, '.config-create__form');
     const error = getElement(dialog, '.config-create__error');
-    const cancel = getElement(dialog, '.config-create__cancel');
+    const cancel = getElement<HTMLButtonElement>(dialog, '.config-create__cancel');
+    const submit = getElement<HTMLButtonElement>(dialog, '.config-create__submit');
     const fields = form.elements;
 
     function showError(message: string): void {
@@ -61,9 +65,22 @@ export function initConfigCreate(
 
     fields.kind.addEventListener('change', syncKind);
     cancel.addEventListener('click', () => dialog.close());
-    form.addEventListener('submit', (event) => {
+    dialog.addEventListener('cancel', (event) => {
+        if (submit.disabled) event.preventDefault();
+    });
+
+    form.addEventListener('submit', async (event) => {
         event.preventDefault();
-        const valueType = fields.value_type.value as ConfigValueType;
+        if (submit.disabled) return;
+
+        const scope = scopes.find((scope) => scope === fields.scope.value);
+        if (!scope) {
+            showError('Выберите скоуп.');
+            fields.scope.focus();
+            return;
+        }
+
+        const valueType = fields.value_type.value as ValueType;
         let value: ConfigValue;
         try {
             value = parseValue(fields.value.value, valueType);
@@ -73,28 +90,38 @@ export function initConfigCreate(
             return;
         }
 
-        const kind = fields.kind.value as ConfigDraft['kind'];
-        const message = onCreate({
-            name: fields.name.value,
-            scope: fields.scope.value,
-            kind,
-            value_type: valueType,
-            value,
-            rollout_percent: kind === 'flag' ? 0 : null,
-            client_visible: fields.client_visible.checked,
-            description: fields.description.value.trim(),
-        });
-        if (message) {
-            showError(message);
-            fields.name.focus();
-            return;
+        const kind = fields.kind.value as ConfigCreate['kind'];
+        showError('');
+        submit.disabled = true;
+        cancel.disabled = true;
+        try {
+            await onCreate({
+                name: fields.name.value,
+                scope,
+                kind,
+                value_type: valueType,
+                value,
+                rollout_percent: kind === 'flag' ? 0 : null,
+                client_visible: fields.client_visible.checked,
+                description: fields.description.value.trim(),
+            });
+            dialog.close();
+        } catch (error) {
+            if (error instanceof ApiError) {
+                showError(Object.values(error.fields ?? {}).join(' ') || error.message);
+                if (error.code === 'ALREADY_EXISTS') fields.name.focus();
+            } else {
+                showError('Не удалось создать настройку. Попробуйте ещё раз.');
+            }
+        } finally {
+            submit.disabled = false;
+            cancel.disabled = false;
         }
-        dialog.close();
     });
 
     return (scope) => {
         form.reset();
-        if (scopes.includes(scope)) fields.scope.value = scope;
+        if (scopes.some((availableScope) => availableScope === scope)) fields.scope.value = scope;
         showError('');
         syncKind();
         dialog.showModal();
