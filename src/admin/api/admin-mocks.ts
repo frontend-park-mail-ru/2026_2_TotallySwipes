@@ -1,6 +1,7 @@
 import type { MockHandler, MockResponse, MockRoute } from '../../api/mocks.js';
 import type { ClientConfig } from '../../api/api.types.js';
 import type {
+    Admin,
     Config,
     ConfigCreate,
     ConfigDetails,
@@ -57,6 +58,7 @@ const USERS: UserRef[] = [
     { user_id: 230, email: 'no-timepad@swipes.ru' },
     { user_id: 311, email: 'anna@swipes.ru' },
     { user_id: 412, email: 'boris@swipes.ru' },
+    { user_id: 7, email: 'egor@swipes.ru' },
 ];
 
 /** Всё, что моки хранят в localStorage. */
@@ -73,7 +75,13 @@ interface MockStore {
     policies: Omit<RolloutPolicy, 'flags_count'>[];
     /** Когда у флага последний раз менялась ступень, по id флага. От этого момента считается пауза. */
     stage_changed_at: Record<number, string>;
+    /** Администраторы. Права в моках проверяются по этому списку. */
+    admins: Admin[];
 }
+
+const INITIAL_ADMINS: Admin[] = [
+    { ...ADMIN, granted_by: null, created_at: '2026-11-28T10:00:00Z' },
+];
 
 const INITIAL_POLICIES: MockStore['policies'] = [
     {
@@ -96,6 +104,7 @@ const INITIAL_STORE: MockStore = {
     revision: 1,
     policies: INITIAL_POLICIES,
     stage_changed_at: {},
+    admins: INITIAL_ADMINS,
     configs: [
         {
             id: 12,
@@ -208,6 +217,7 @@ function loadStore(): MockStore {
               history: [],
               policies: structuredClone(INITIAL_POLICIES),
               stage_changed_at: {},
+              admins: structuredClone(INITIAL_ADMINS),
               ...JSON.parse(saved),
           }
         : structuredClone(INITIAL_STORE);
@@ -404,7 +414,15 @@ const versionConflict = () =>
 const validationError = (fields: Record<string, string>) =>
     error(400, 'VALIDATION_ERROR', 'Некорректные данные', fields);
 
-const isForbidden = () => localStorage.getItem(FORBIDDEN_KEY) === '1';
+/**
+ * Есть ли у текущего пользователя права. Доступ отзывается сразу: если админ удалил
+ * себя из списка, следующий запрос получит 403.
+ *
+ * @returns {boolean}
+ */
+const isForbidden = () =>
+    localStorage.getItem(FORBIDDEN_KEY) === '1' ||
+    !store.admins.some((admin) => admin.user_id === ADMIN.user_id);
 const forbidden = () => error(403, 'FORBIDDEN', 'Нет доступа к админке');
 
 /**
@@ -417,8 +435,9 @@ const forbidden = () => error(403, 'FORBIDDEN', 'Нет доступа к адм
  */
 function adminOnly(handler: MockHandler): MockRoute {
     return function (url, request) {
-        if (isForbidden()) return forbidden();
+        // Перечитываем хранилище: правку могла сделать другая вкладка админки.
         store = loadStore();
+        if (isForbidden()) return forbidden();
         return handler(url, request);
     };
 }
@@ -1294,6 +1313,67 @@ function deletePolicy(url: URL): MockResponse {
     return { status: 204 };
 }
 
+/**
+ * GET /admin/admins.
+ *
+ * @returns {MockResponse}
+ */
+function listAdmins(): MockResponse {
+    return { status: 200, body: { items: store.admins } };
+}
+
+/**
+ * POST /admin/admins: 201 с новым админом, 404 USER_NOT_FOUND или 409 ALREADY_EXISTS.
+ *
+ * @param {URL} _url
+ * @param {{body: *}} request
+ * @returns {MockResponse}
+ */
+function addAdmin(_url: URL, { body }: { body: unknown }): MockResponse {
+    const { email } = (body ?? {}) as { email?: unknown };
+    if (typeof email !== 'string' || !email.includes('@')) {
+        return validationError({ email: 'Некорректный email' });
+    }
+
+    const user = USERS.find((item) => item.email === email.trim().toLowerCase());
+    if (!user) {
+        return error(404, 'USER_NOT_FOUND', 'Пользователь не найден');
+    }
+    if (store.admins.some((admin) => admin.user_id === user.user_id)) {
+        return error(409, 'ALREADY_EXISTS', `Пользователь ${user.email} уже администратор`);
+    }
+
+    const admin: Admin = { ...user, granted_by: ADMIN, created_at: now() };
+    store.admins.push(admin);
+    addHistory(null, 'admin_add', null, { ...user });
+    saveStore();
+
+    return { status: 201, body: admin };
+}
+
+/**
+ * DELETE /admin/admins/{user_id}: 204, 404 или 400 LAST_ADMIN.
+ *
+ * @param {URL} url
+ * @returns {MockResponse}
+ */
+function removeAdmin(url: URL): MockResponse {
+    const userId = Number(url.pathname.split('/').pop());
+    const admin = store.admins.find((item) => item.user_id === userId);
+    if (!admin) {
+        return error(404, 'NOT_FOUND', 'Администратор не найден');
+    }
+    if (store.admins.length === 1) {
+        return error(400, 'LAST_ADMIN', 'Нельзя удалить последнего администратора');
+    }
+
+    store.admins = store.admins.filter((item) => item !== admin);
+    addHistory(null, 'admin_remove', { user_id: admin.user_id, email: admin.email }, null);
+    saveStore();
+
+    return { status: 204 };
+}
+
 const USER_ID_PATTERN = /^[1-9][0-9]{0,18}$/;
 
 /**
@@ -1379,6 +1459,9 @@ export const ADMIN_MOCK_ROUTES: Record<string, MockRoute> = {
     'POST /api/v1/admin/configs/{id}/rollout/advance': adminOnly(advanceRollout),
     'POST /api/v1/admin/configs/{id}/rollout/rollback': adminOnly(rollbackRollout),
     'GET /api/v1/admin/history': adminOnly(listHistory),
+    'GET /api/v1/admin/admins': adminOnly(listAdmins),
+    'POST /api/v1/admin/admins': adminOnly(addAdmin),
+    'DELETE /api/v1/admin/admins/{id}': adminOnly(removeAdmin),
     'GET /api/v1/admin/rollout-policies': adminOnly(listPolicies),
     'POST /api/v1/admin/rollout-policies': adminOnly(createPolicy),
     'PUT /api/v1/admin/rollout-policies/{id}': adminOnly(updatePolicy),

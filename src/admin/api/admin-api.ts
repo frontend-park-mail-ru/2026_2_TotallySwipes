@@ -1,5 +1,6 @@
 import { ApiError, request } from '../../api/api.js';
 import type {
+    Admin,
     Config,
     ConfigCreate,
     ConfigDetails,
@@ -276,4 +277,39 @@ export function rollbackRollout(
         method: 'POST',
         body: { percent, version },
     });
+}
+
+/**
+ * Возвращает администраторов.
+ *
+ * @returns {Promise<Admin[]>}
+ * @throws {ApiError}
+ */
+export async function listAdmins(): Promise<Admin[]> {
+    const { items } = await request<ItemsResponse<Admin>>(`${ADMIN}/admins`);
+    return items;
+}
+
+/**
+ * Выдаёт пользователю доступ к админке. Доступ действует сразу, перелогин не нужен.
+ *
+ * @param {string} email - Email пользователя продукта.
+ * @returns {Promise<Admin>} Новый администратор.
+ * @throws {ApiError} 400 VALIDATION_ERROR, 404 USER_NOT_FOUND, 409 ALREADY_EXISTS,
+ * если пользователь уже администратор.
+ */
+export function addAdmin(email: string): Promise<Admin> {
+    return request<Admin>(`${ADMIN}/admins`, { method: 'POST', body: { email: email.trim() } });
+}
+
+/**
+ * Отзывает доступ к админке. Действует сразу, в том числе для уже открытой админки.
+ * Если отозвать доступ у себя, следующий запрос получит 403.
+ *
+ * @param {number} userId
+ * @returns {Promise<null>} У ответа 204 тела нет.
+ * @throws {ApiError} 400 LAST_ADMIN, если это последний администратор, 404 NOT_FOUND.
+ */
+export function removeAdmin(userId: number): Promise<null> {
+    return request<null>(`${ADMIN}/admins/${userId}`, { method: 'DELETE' });
 }

@@ -21,6 +21,18 @@ export interface UserRef {
     email: string;
 }
 
+/** Администратор: пользователь продукта с доступом к админке. */
+export interface Admin {
+    /** ID пользователя в продукте. */
+    user_id: number;
+    /** Email пользователя. */
+    email: string;
+    /** Кто выдал доступ. null -- первый администратор, его назначили скриптом. */
+    granted_by: UserRef | null;
+    /** Когда выдан доступ. */
+    created_at: string;
+}
+
 /** Scope с названием для интерфейса. */
 export interface ScopeInfo {
     /** Код scope, который уходит в API. */
