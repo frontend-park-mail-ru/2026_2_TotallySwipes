@@ -313,3 +313,21 @@ export function addAdmin(email: string): Promise<Admin> {
 export function removeAdmin(userId: number): Promise<null> {
     return request<null>(`${ADMIN}/admins/${userId}`, { method: 'DELETE' });
 }
+
+/**
+ * Возвращает значение из записи истории: поля из её before записываются как новое значение.
+ * Это обычная правка: те же проверки, версия растёт, в истории появляется запись revert.
+ * Откатить можно только записи update и rollout_advance.
+ *
+ * @param {number} historyId - ID записи истории.
+ * @param {number} version - Текущая версия настройки из последнего GET.
+ * @returns {Promise<Config>} Настройка после отката.
+ * @throws {ApiError} 400 VALIDATION_ERROR или ROLLOUT_POLICY_VIOLATION, 404 NOT_FOUND,
+ * 409 VERSION_CONFLICT.
+ */
+export function revertHistory(historyId: number, version: number): Promise<Config> {
+    return request<Config>(`${ADMIN}/history/${historyId}/revert`, {
+        method: 'POST',
+        body: { version },
+    });
+}

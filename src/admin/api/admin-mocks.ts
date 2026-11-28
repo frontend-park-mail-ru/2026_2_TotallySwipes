@@ -243,18 +243,21 @@ const now = () => toIso(new Date(Date.now()));
  * @param {HistoryAction} action
  * @param {Object|null} before - Изменённые поля до правки.
  * @param {Object|null} after - Изменённые поля после правки.
+ * @param {number} [revertedFrom] - Для action = revert: ID записи, значение из которой вернули.
  */
 function addHistory(
     config: Config | null,
     action: HistoryAction,
     before: Record<string, unknown> | null,
     after: Record<string, unknown> | null,
+    revertedFrom?: number,
 ) {
     store.history.push({
         id: Math.max(0, ...store.history.map((entry) => entry.id)) + 1,
         config_id: config?.id ?? null,
         key: config?.key ?? null,
         action,
+        ...(revertedFrom === undefined ? {} : { reverted_from: revertedFrom }),
         before,
         after,
         actor: ADMIN,
@@ -807,10 +810,7 @@ function createConfig(_url: URL, { body }: { body: unknown }): MockResponse {
 }
 
 /**
- * PUT /admin/configs/{id}: 200 с записью после сохранения. Версия растёт на 1.
- * Поля constraints, rollout_percent и rollout_policy_id, которых нет в теле, остаются прежними.
- * При привязке регламента процент округляется вниз до ступени. Если регламент уже привязан,
- * поднять процент нельзя: 400 ROLLOUT_POLICY_VIOLATION. Опустить можно всегда.
+ * PUT /admin/configs/{id}: 200 с записью после сохранения.
  *
  * @param {URL} url
  * @param {{body: *}} request
@@ -822,7 +822,22 @@ function updateConfig(url: URL, { body }: { body: unknown }): MockResponse {
         return notFound();
     }
 
-    const data = body as ConfigUpdate;
+    return saveUpdate(config, body as ConfigUpdate);
+}
+
+/**
+ * Сохраняет правку настройки. Общая часть PUT и отката из истории: проверки одни и те же.
+ * Версия растёт на 1. Поля constraints, rollout_percent и rollout_policy_id, которых нет
+ * в data, остаются прежними. При привязке регламента процент округляется вниз до ступени.
+ * Если регламент уже привязан, поднять процент нельзя: 400 ROLLOUT_POLICY_VIOLATION.
+ * Опустить можно всегда.
+ *
+ * @param {Config} config
+ * @param {ConfigUpdate} data
+ * @param {number} [revertedFrom] - ID записи истории, если это откат.
+ * @returns {MockResponse}
+ */
+function saveUpdate(config: Config, data: ConfigUpdate, revertedFrom?: number): MockResponse {
     const fields = validateUpdate(config, data);
     if (Object.keys(fields).length > 0) {
         return validationError(fields);
@@ -872,7 +887,8 @@ function updateConfig(url: URL, { body }: { body: unknown }): MockResponse {
     config.updated_by = ADMIN;
 
     const changes = changedFields(before, updatableFields(config));
-    addHistory(config, 'update', changes.before, changes.after);
+    const action = revertedFrom === undefined ? 'update' : 'revert';
+    addHistory(config, action, changes.before, changes.after, revertedFrom);
     saveStore();
 
     return { status: 200, body: withRollout(config) };
@@ -1374,6 +1390,45 @@ function removeAdmin(url: URL): MockResponse {
     return { status: 204 };
 }
 
+// Откатить можно только записи, у которых в before лежит прежнее значение настройки.
+const REVERTIBLE_ACTIONS: HistoryAction[] = ['update', 'rollout_advance'];
+
+/**
+ * POST /admin/history/{id}/revert: записывает поля из before этой записи как новое значение.
+ * Это обычная правка: те же проверки, версия растёт, в историю добавляется запись revert.
+ *
+ * @param {URL} url
+ * @param {{body: *}} request
+ * @returns {MockResponse}
+ */
+function revertHistory(url: URL, { body }: { body: unknown }): MockResponse {
+    const segments = url.pathname.split('/');
+    const historyId = Number(segments[segments.indexOf('history') + 1]);
+    const entry = store.history.find((item) => item.id === historyId);
+    if (!entry) {
+        return error(404, 'NOT_FOUND', 'Запись истории не найдена');
+    }
+    if (!REVERTIBLE_ACTIONS.includes(entry.action) || !entry.before) {
+        return validationError({
+            history_id: 'Откатить можно только изменение настройки или повышение ступени',
+        });
+    }
+
+    const config = store.configs.find((item) => item.id === entry.config_id);
+    if (!config) {
+        return notFound();
+    }
+
+    const { version } = (body ?? {}) as { version?: unknown };
+    const data = {
+        ...updatableFields(config),
+        ...entry.before,
+        version,
+    } as ConfigUpdate;
+
+    return saveUpdate(config, data, entry.id);
+}
+
 const USER_ID_PATTERN = /^[1-9][0-9]{0,18}$/;
 
 /**
@@ -1459,6 +1514,7 @@ export const ADMIN_MOCK_ROUTES: Record<string, MockRoute> = {
     'POST /api/v1/admin/configs/{id}/rollout/advance': adminOnly(advanceRollout),
     'POST /api/v1/admin/configs/{id}/rollout/rollback': adminOnly(rollbackRollout),
     'GET /api/v1/admin/history': adminOnly(listHistory),
+    'POST /api/v1/admin/history/{id}/revert': adminOnly(revertHistory),
     'GET /api/v1/admin/admins': adminOnly(listAdmins),
     'POST /api/v1/admin/admins': adminOnly(addAdmin),
     'DELETE /api/v1/admin/admins/{id}': adminOnly(removeAdmin),
