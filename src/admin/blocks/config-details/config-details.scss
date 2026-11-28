@@ -29,7 +29,8 @@
 }
 
 .config-details__form,
-.config-details__overrides {
+.config-details__overrides,
+.config-details__history {
     width: 100%;
     max-width: 640px;
     border: 1px solid v.$color-border-default;

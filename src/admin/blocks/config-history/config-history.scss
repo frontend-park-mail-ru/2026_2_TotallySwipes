@@ -1,0 +1,102 @@
+@use '../../../variables' as v;
+
+.config-history {
+    display: grid;
+    gap: 12px;
+}
+
+.config-history__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.config-history__item {
+    display: grid;
+    grid-template-columns: 120px minmax(0, 1fr);
+    gap: 16px;
+    padding: 12px 0;
+    border-top: 1px solid v.$color-border-default;
+}
+
+.config-history__when {
+    display: grid;
+    align-content: start;
+    color: v.$color-text-secondary;
+    @include v.text-style('caption-13-regular');
+}
+
+.config-history__time {
+    color: v.$color-text-primary;
+    @include v.text-style('caption-13-bold');
+}
+
+.config-history__body {
+    display: grid;
+    justify-items: start;
+    gap: 6px;
+    min-width: 0;
+}
+
+.config-history__summary {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.config-history__key {
+    font-family: ui-monospace, monospace;
+    color: inherit;
+}
+
+.config-history__meta,
+.config-history__empty {
+    color: v.$color-text-secondary;
+    @include v.text-style('caption-13-regular');
+}
+
+.config-history__empty {
+    margin: 0;
+}
+
+.config-history__diff {
+    display: grid;
+    justify-items: start;
+    gap: 2px;
+    max-width: 100%;
+}
+
+.config-history__line {
+    max-width: 100%;
+    padding: 1px 6px;
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+    font-family: ui-monospace, monospace;
+    @include v.text-style('caption-13-regular');
+}
+
+.config-history__line_removed {
+    color: v.$color-accent-pink-ink;
+    background: v.$color-accent-pink;
+}
+
+.config-history__line_added {
+    color: v.$color-accent-mint-ink;
+    background: v.$color-accent-mint;
+}
+
+.config-history__error {
+    margin: 0;
+    color: v.$color-accent-pink-ink;
+}
+
+.config-history__more,
+.config-history__retry {
+    justify-self: start;
+}
+
+@media (max-width: 820px) {
+    .config-history__item {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 4px;
+    }
+}

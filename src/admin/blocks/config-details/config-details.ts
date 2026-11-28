@@ -2,8 +2,21 @@ import { ApiError } from '../../../api/api.js';
 import { showModal } from '../../../blocks/modal/modal.js';
 import type { Router } from '../../../router.js';
 import { getElement, type TypedForm } from '../../../utils/dom.js';
-import { deleteConfig, getConfig, isForbidden, updateConfig } from '../../api/admin-api.js';
-import type { Config, ConfigDetails, ConfigValue } from '../../api/admin-api.types.js';
+import {
+    deleteConfig,
+    getConfig,
+    isForbidden,
+    revertHistory,
+    updateConfig,
+} from '../../api/admin-api.js';
+import type {
+    Config,
+    ConfigDetails,
+    ConfigValue,
+    HistoryEntry,
+} from '../../api/admin-api.types.js';
+import configHistoryHbs from '../config-history/config-history.hbs';
+import { initConfigHistory } from '../config-history/config-history.js';
 import { parseConfigValue } from '../config-value/config-value.js';
 import flagOverridesHbs from '../flag-overrides/flag-overrides.hbs';
 import { initFlagOverrides } from '../flag-overrides/flag-overrides.js';
@@ -89,6 +102,7 @@ function renderEditor(
         valueHint,
         flagRollout: isFlag ? flagRolloutHbs() : '',
         flagOverrides: isFlag ? flagOverridesHbs() : '',
+        configHistory: configHistoryHbs(),
     });
 
     const form = getElement<TypedForm<ConfigDetailsFields>>(page, '.config-details__form');
@@ -106,12 +120,18 @@ function renderEditor(
     let backup: Partial<Draft> | undefined;
     let savedDraft: Draft;
     const rollout = isFlag ? initFlagRollout(getElement(form, '.flag-rollout')) : null;
+    const history = initConfigHistory(getElement(page, '.config-history'), {
+        configId: id,
+        redirectToLogin,
+        onRevert: confirmRevert,
+    });
     const overrides = isFlag
         ? initFlagOverrides(getElement(page, '.flag-overrides'), initialConfig, {
               redirectToLogin,
               onBusyChange: setBusy,
               onRefresh(next) {
                   if (next.version !== config.version) showConflict();
+                  void history.reload();
               },
           })
         : null;
@@ -159,6 +179,7 @@ function renderEditor(
         updated.dateTime = next.updated_at;
         updated.textContent = dateFormat.format(new Date(next.updated_at));
         if (overrides) overrides.setGlobalEnabled(next.value === true);
+        void history.reload();
     }
 
     function setMessage(element: HTMLElement, message: string): void {
@@ -175,6 +196,7 @@ function renderEditor(
         restore.disabled = busy || conflict;
         restore.hidden = !backup;
         if (overrides) overrides.setDisabled(busy || conflict);
+        history.setDisabled(busy || conflict);
     }
 
     function setBusy(pending: boolean): void {
@@ -288,6 +310,27 @@ function renderEditor(
         setMessage(status, 'Черновик восстановлен. Проверьте поля перед сохранением.');
         fields[firstField].focus();
     });
+
+    // Откат из истории -- обычная правка: те же занятость, ошибки и конфликт версий, что у сохранения.
+    function confirmRevert(entry: HistoryEntry): void {
+        if (busy || conflict) return;
+        showModal({
+            title: 'Вернуть значение?',
+            text: `Поля из записи #${entry.id} станут текущим значением ${key}. История сохранится.`,
+            buttonText: 'Вернуть',
+            cancelText: 'Отмена',
+            onClose: (decision) => {
+                if (decision !== 'confirm' || !page.isConnected || busy || conflict) return;
+                void run(async () => {
+                    const next = await revertHistory(entry.id, config.version);
+                    if (!page.isConnected) return;
+                    backup = undefined;
+                    applyConfig(next);
+                    setMessage(status, `Значение из записи #${entry.id} возвращено.`);
+                }, 'Не удалось вернуть значение. Попробуйте ещё раз.');
+            },
+        });
+    }
 
     remove.addEventListener('click', () => {
         if (busy || conflict) return;
