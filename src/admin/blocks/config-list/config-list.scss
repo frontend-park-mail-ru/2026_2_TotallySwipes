@@ -1,0 +1,179 @@
+@use '../../../variables' as v;
+
+.config-list__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.config-list__title {
+    margin: 0;
+    @include v.text-style('heading-30-extrabold');
+}
+
+.config-list__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.config-list__scopes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.config-list__scope {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 14px;
+    border: 1px solid v.$color-border-strong;
+    border-radius: 99px;
+    background: v.$color-surface;
+    color: v.$color-text-primary;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.config-list__scope:hover {
+    border-color: v.$color-border-hover;
+}
+
+.config-list__scope[aria-pressed='true'] {
+    border-color: v.$color-primary;
+    background: v.$color-primary;
+    color: v.$color-on-primary;
+}
+
+.config-list__count {
+    @include v.text-style('caption-13-regular');
+    opacity: 0.8;
+}
+
+.config-list__search {
+    display: flex;
+    flex: 1 1 360px;
+    gap: 8px;
+    max-width: 520px;
+    min-width: 0;
+}
+
+.config-list__query {
+    height: 44px;
+    min-width: 0;
+}
+
+.config-list__results {
+    display: block;
+    overflow-x: auto;
+    padding: 0;
+    border: 1px solid v.$color-border-default;
+}
+
+.config-list__table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.config-list__cell {
+    padding: 14px 16px;
+    border-bottom: 1px solid v.$color-border-default;
+    text-align: left;
+    vertical-align: middle;
+}
+
+.config-list__cell_heading {
+    @include v.text-style('caption-13-bold');
+    color: v.$color-text-secondary;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.config-list__row:last-child .config-list__cell {
+    border-bottom: 0;
+}
+
+.config-list__key,
+.config-list__value {
+    font-family: ui-monospace, monospace;
+    font-size: 13px;
+}
+
+.config-list__key {
+    font-weight: 600;
+}
+
+.config-list__value,
+.config-list__description {
+    display: block;
+    overflow: hidden;
+    color: v.$color-text-secondary;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.config-list__value {
+    max-width: 260px;
+}
+
+.config-list__description {
+    max-width: 420px;
+    @include v.text-style('caption-13-regular');
+}
+
+.config-list__cell_meta {
+    @include v.text-style('caption-13-regular');
+    color: v.$color-text-secondary;
+    white-space: nowrap;
+}
+
+.config-list__updated {
+    display: block;
+}
+
+.config-list__pill {
+    padding: 3px 10px;
+    border: 0;
+    border-radius: 99px;
+    box-shadow: none;
+}
+
+.config-list__pill_muted {
+    background: v.$color-bg-page;
+    color: v.$color-text-secondary;
+}
+
+.config-list__rollout {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.config-list__progress {
+    width: 72px;
+    height: 6px;
+    accent-color: v.$color-success-default;
+}
+
+.config-list__empty {
+    margin: 0;
+    padding: 48px 16px;
+    color: v.$color-text-secondary;
+    text-align: center;
+}
+
+@media (max-width: v.$breakpoint-mobile) {
+    .config-list__description {
+        max-width: 60vw;
+    }
+}
