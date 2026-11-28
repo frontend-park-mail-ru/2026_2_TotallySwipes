@@ -7,6 +7,8 @@ import type {
     ConfigKind,
     ConfigUpdate,
     ConfigValue,
+    EvaluateReason,
+    EvaluateResult,
     HistoryAction,
     HistoryEntry,
     NumberConstraints,
@@ -716,6 +718,42 @@ function deleteOverride(url: URL): MockResponse {
     return { status: 204 };
 }
 
+const USER_ID_PATTERN = /^[1-9][0-9]{0,18}$/;
+
+/**
+ * GET /admin/configs/{id}/evaluate?user_id=N: итог флага для пользователя. Существование
+ * пользователя не проверяется: бакет определён для любого ID.
+ *
+ * @param {URL} url
+ * @returns {MockResponse}
+ */
+function evaluateConfig(url: URL): MockResponse {
+    const config = findConfig(url);
+    if (!config) {
+        return notFound();
+    }
+    if (config.kind !== 'flag') {
+        return error(400, 'NOT_A_FLAG', 'Проверка доступна только для флагов');
+    }
+
+    const userId = url.searchParams.get('user_id') ?? '';
+    if (!USER_ID_PATTERN.test(userId)) {
+        return validationError({ user_id: 'ID — положительное целое число' });
+    }
+
+    const decision = decideFlag(config, store.overrides[config.id] ?? [], Number(userId));
+    const result: EvaluateResult = {
+        user_id: userId,
+        ...decision,
+        flag_version: config.version,
+        config_revision: store.revision,
+        evaluated_at: now(),
+        source: 'saved_configuration',
+    };
+
+    return { status: 200, body: result };
+}
+
 /**
  * GET /admin/history: от новых записей к старым, с фильтром по config_id
  * и страницами по before_id.
@@ -761,6 +799,7 @@ export const ADMIN_MOCK_ROUTES: Record<string, MockRoute> = {
     'DELETE /api/v1/admin/configs/{id}': adminOnly(deleteConfig),
     'POST /api/v1/admin/configs/{id}/overrides': adminOnly(upsertOverride),
     'DELETE /api/v1/admin/configs/{id}/overrides/{id}': adminOnly(deleteOverride),
+    'GET /api/v1/admin/configs/{id}/evaluate': adminOnly(evaluateConfig),
     'GET /api/v1/admin/history': adminOnly(listHistory),
 };
 
@@ -773,17 +812,43 @@ function mockBucket(flag: Config, userId: number): number {
     return (hash >>> 0) % 10_000;
 }
 
-function evaluateFlag(flag: Config, overrides: Override[], userId: number | null): boolean {
-    if (flag.value === false || userId === null) {
-        return false;
+/** Решение по флагу для одного пользователя. */
+interface FlagDecision {
+    /** Включён ли флаг. */
+    enabled: boolean;
+    /** Почему. */
+    reason: EvaluateReason;
+    /** Бакет пользователя. Только для rollout и outside_rollout. */
+    bucket: number | null;
+    /** rollout_percent * 100. Только для rollout и outside_rollout. */
+    threshold: number | null;
+}
+
+/**
+ * Считает флаг для вошедшего пользователя в том же порядке, что бэкенд: глобальное выключение,
+ * персональное исключение, процент. Этим же кодом пользуются /config и evaluate.
+ *
+ * @param {Config} flag
+ * @param {Override[]} overrides - Исключения этого флага.
+ * @param {number} userId
+ * @returns {FlagDecision}
+ */
+function decideFlag(flag: Config, overrides: Override[], userId: number): FlagDecision {
+    if (flag.value === false) {
+        return { enabled: false, reason: 'globally_disabled', bucket: null, threshold: null };
     }
 
     const override = overrides.find((item) => item.user_id === userId);
     if (override) {
-        return override.enabled;
+        const reason = override.enabled ? 'included' : 'excluded';
+        return { enabled: override.enabled, reason, bucket: null, threshold: null };
     }
 
-    return mockBucket(flag, userId) < (flag.rollout_percent ?? 0) * 100;
+    const bucket = mockBucket(flag, userId);
+    const threshold = (flag.rollout_percent ?? 0) * 100;
+    const enabled = bucket < threshold;
+
+    return { enabled, reason: enabled ? 'rollout' : 'outside_rollout', bucket, threshold };
 }
 
 /** Перечитывает localStorage, чтобы подхватить изменения из другой вкладки. */
@@ -798,7 +863,8 @@ export function clientConfigBody(userId: number | null): ClientConfig {
 
         if (item.kind === 'flag') {
             const overrides = current.overrides[item.id] ?? [];
-            body.flags[item.key] = evaluateFlag(item, overrides, userId);
+            // Гость не получает флагов, на бэке это причина anonymous.
+            body.flags[item.key] = userId !== null && decideFlag(item, overrides, userId).enabled;
         } else {
             body.config[item.key] = item.value;
         }

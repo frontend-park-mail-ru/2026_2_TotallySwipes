@@ -5,6 +5,7 @@ import type {
     ConfigDetails,
     ConfigsFilter,
     ConfigUpdate,
+    EvaluateResult,
     HistoryFilter,
     HistoryPage,
     Override,
@@ -93,5 +94,21 @@ export function deleteOverride(configId: number, userId: number): Promise<null> 
 export function listHistory(filter: HistoryFilter = {}): Promise<HistoryPage> {
     return request<HistoryPage>(`${ADMIN}/history`, {
         query: { config_id: filter.configId, before_id: filter.beforeId, limit: filter.limit },
+    });
+}
+
+/**
+ * Проверяет, включён ли флаг у пользователя, с учётом глобального выключателя, исключений
+ * и процента. Ничего не меняет. Считает по последней сохранённой версии флага:
+ * продукт применяет её в течение минуты.
+ *
+ * @param {number} configId - ID флага.
+ * @param {string} userId - ID пользователя строкой, как его ввёл админ.
+ * @returns {Promise<EvaluateResult>} Решение, причина и версия флага.
+ * @throws {ApiError} 400 NOT_A_FLAG или VALIDATION_ERROR с ошибкой в fields.user_id, 404 NOT_FOUND.
+ */
+export function evaluateFlag(configId: number, userId: string): Promise<EvaluateResult> {
+    return request<EvaluateResult>(`${ADMIN}/configs/${configId}/evaluate`, {
+        query: { user_id: userId.trim() },
     });
 }

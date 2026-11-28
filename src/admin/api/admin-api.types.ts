@@ -176,6 +176,40 @@ export interface HistoryPage {
     next_before_id: number | null;
 }
 
+/**
+ * Почему флаг у пользователя включён или выключен, в порядке проверки:
+ * globally_disabled -- флаг выключен для всех, это сильнее всего остального;
+ * excluded / included -- персональное исключение;
+ * rollout / outside_rollout -- попал или не попал в процент.
+ */
+export type EvaluateReason =
+    'globally_disabled' | 'excluded' | 'included' | 'rollout' | 'outside_rollout';
+
+/** Ответ GET /admin/configs/{id}/evaluate: итог флага для одного пользователя. */
+export interface EvaluateResult {
+    /** Проверенный ID, десятичной строкой, как его передали. */
+    user_id: string;
+    /** Включён ли флаг у пользователя. */
+    enabled: boolean;
+    /** Почему флаг включён или выключен. */
+    reason: EvaluateReason;
+    /** Версия флага, по которой посчитан результат. */
+    flag_version: number;
+    /** revision всех настроек на момент проверки. Её можно сравнить с revision из GET /config. */
+    config_revision: number;
+    /** Бакет пользователя 0--9999. Только для rollout и outside_rollout, иначе null. */
+    bucket: number | null;
+    /** rollout_percent * 100. Пользователь в раскатке, если bucket < threshold. Иначе null. */
+    threshold: number | null;
+    /** Когда посчитан результат. */
+    evaluated_at: string;
+    /**
+     * Всегда saved_configuration: проверяется последняя сохранённая версия флага.
+     * Продукт применяет её в течение минуты.
+     */
+    source: 'saved_configuration';
+}
+
 /** Фильтры списка. Если поле не задано, фильтр не применяется. */
 export interface ConfigsFilter {
     scope?: Scope;
