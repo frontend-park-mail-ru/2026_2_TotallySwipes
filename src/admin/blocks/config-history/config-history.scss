@@ -94,7 +94,19 @@
     justify-self: start;
 }
 
-@media (max-width: 820px) {
+.config-history__more[hidden],
+.config-history__retry[hidden] {
+    display: none;
+}
+
+.config-history__revert {
+    height: 36px;
+    margin-top: 2px;
+    padding: 0 12px;
+    font-size: 14px;
+}
+
+@media (max-width: v.$breakpoint-mobile) {
     .config-history__item {
         grid-template-columns: minmax(0, 1fr);
         gap: 4px;

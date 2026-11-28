@@ -223,14 +223,15 @@ export function removeAdmin(userId: number): Promise<null> {
 }
 
 /**
- * Возвращает значение из записи истории: поля из её before записываются как новое значение.
+ * Отменяет изменение из истории: поля из before записи становятся текущим значением.
  * Это обычная правка: те же проверки, версия растёт, в истории появляется запись revert.
- * Откатить можно только записи update.
+ * Откатить можно записи update и revert, любую, не только последнюю.
+ * Если значения уже такие же, ничего не меняется: версия та же, записи в истории нет.
  *
  * @param {number} historyId - ID записи истории.
  * @param {number} version - Текущая версия настройки из последнего GET.
  * @returns {Promise<Config>} Настройка после отката.
- * @throws {ApiError} 400 VALIDATION_ERROR, 404 NOT_FOUND, 409 VERSION_CONFLICT.
+ * @throws {ApiError} 400 NOT_REVERTIBLE или VALIDATION_ERROR, 404 NOT_FOUND, 409 VERSION_CONFLICT.
  */
 export function revertHistory(historyId: number, version: number): Promise<Config> {
     return request<Config>(`${ADMIN}/history/${historyId}/revert`, {

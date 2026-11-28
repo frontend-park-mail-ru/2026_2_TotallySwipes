@@ -766,22 +766,31 @@ function saveUpdate(config: Config, data: ConfigUpdate, revertedFrom?: number): 
         return versionConflict();
     }
 
-    const before = updatableFields(config);
-
+    const next: Config = {
+        ...config,
+        value: data.value,
+        client_visible: data.client_visible,
+        description: data.description ?? '',
+    };
     if (config.kind === 'flag' && data.rollout_percent !== undefined) {
-        config.rollout_percent = data.rollout_percent;
+        next.rollout_percent = data.rollout_percent;
     }
     if (config.value_type === 'number' && data.constraints !== undefined) {
-        config.constraints = data.constraints;
+        next.constraints = data.constraints;
     }
-    config.value = data.value;
-    config.client_visible = data.client_visible;
-    config.description = data.description ?? '';
-    config.version += 1;
-    config.updated_at = now();
-    config.updated_by = ADMIN;
 
-    const changes = changedFields(before, updatableFields(config));
+    // Как на бэке: если ничего не изменилось, версия не растёт и запись в историю не пишется.
+    const changes = changedFields(updatableFields(config), updatableFields(next));
+    if (Object.keys(changes.after).length === 0) {
+        return { status: 200, body: config };
+    }
+
+    Object.assign(config, next, {
+        version: config.version + 1,
+        updated_at: now(),
+        updated_by: ADMIN,
+    });
+
     const action = revertedFrom === undefined ? 'update' : 'revert';
     addHistory(config, action, changes.before, changes.after, revertedFrom);
     saveStore();
@@ -1011,8 +1020,8 @@ function removeAdmin(url: URL): MockResponse {
     return { status: 204 };
 }
 
-// Откатить можно только записи, у которых в before лежит прежнее значение настройки.
-const REVERTIBLE_ACTIONS: HistoryAction[] = ['update'];
+// Откатить можно правку и откат: у них в before лежит прежнее значение настройки. Так решает бэк.
+const REVERTIBLE_ACTIONS: HistoryAction[] = ['update', 'revert'];
 
 /**
  * POST /admin/history/{id}/revert: записывает поля из before этой записи как новое значение.
@@ -1030,9 +1039,7 @@ function revertHistory(url: URL, { body }: { body: unknown }): MockResponse {
         return error(404, 'NOT_FOUND', 'Запись истории не найдена');
     }
     if (!REVERTIBLE_ACTIONS.includes(entry.action) || !entry.before) {
-        return validationError({
-            history_id: 'Откатить можно только изменение настройки',
-        });
+        return error(400, 'NOT_REVERTIBLE', 'Эту запись истории нельзя вернуть');
     }
 
     const config = store.configs.find((item) => item.id === entry.config_id);

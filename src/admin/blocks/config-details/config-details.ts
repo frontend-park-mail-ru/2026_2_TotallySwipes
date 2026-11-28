@@ -2,13 +2,7 @@ import { ApiError } from '../../../api/api.js';
 import { showModal } from '../../../blocks/modal/modal.js';
 import type { Router } from '../../../router.js';
 import { getElement, type TypedForm } from '../../../utils/dom.js';
-import {
-    deleteConfig,
-    getConfig,
-    isForbidden,
-    revertHistory,
-    updateConfig,
-} from '../../api/admin-api.js';
+import { deleteConfig, getConfig, isForbidden, updateConfig } from '../../api/admin-api.js';
 import type {
     Config,
     ConfigDetails,
@@ -41,6 +35,7 @@ interface Draft {
 }
 
 const dateFormat = new Intl.DateTimeFormat('ru', { dateStyle: 'short', timeStyle: 'short' });
+const REVERT_VALUE_MAX_LENGTH = 120;
 
 export async function renderConfigDetails(
     container: HTMLElement,
@@ -133,6 +128,7 @@ function renderEditor(
         configId: id,
         redirectToLogin,
         onRevert: confirmRevert,
+        canRestore: (entry) => restoreChanges(entry).length > 0,
     });
     const overrides = isFlag
         ? initFlagOverrides(getElement(page, '.flag-overrides'), initialConfig, {
@@ -322,18 +318,65 @@ function renderEditor(
         fields[firstField].focus();
     });
 
-    // Откат из истории -- обычная правка: те же занятость, ошибки и конфликт версий, что у сохранения.
+    const formatValue = (value: unknown) => {
+        const text = JSON.stringify(value) ?? String(value);
+        return text.length > REVERT_VALUE_MAX_LENGTH
+            ? `${text.slice(0, REVERT_VALUE_MAX_LENGTH)}…`
+            : text;
+    };
+
+    /**
+     * Поля настройки из after записи, которые отличаются от текущих. Только их и вернёт кнопка.
+     *
+     * @param {HistoryEntry} entry
+     * @returns {Array} Пары [поле, значение после правки].
+     */
+    function restoreChanges(entry: HistoryEntry): [keyof Config, unknown][] {
+        const restorable: (keyof Config)[] = [
+            'value',
+            'rollout_percent',
+            'constraints',
+            'client_visible',
+            'description',
+        ];
+
+        return restorable
+            .filter((field) => entry.after !== null && field in entry.after)
+            .map((field): [keyof Config, unknown] => [field, entry.after?.[field]])
+            .filter(([field, value]) => JSON.stringify(value) !== JSON.stringify(config[field]));
+    }
+
+    // «Вернуть это значение» -- обычное сохранение (PUT) значений после выбранной правки:
+    // те же проверки, занятость и конфликт версий, что у кнопки «Сохранить».
     function confirmRevert(entry: HistoryEntry): void {
         if (busy || conflict) return;
+        const changes = restoreChanges(entry);
+        if (changes.length === 0) return;
+
+        const text = changes
+            .map(
+                ([field, value]) =>
+                    `${field} станет ${formatValue(value)} (сейчас ${formatValue(config[field])})`,
+            )
+            .join('; ');
+
         showModal({
-            title: 'Вернуть значение?',
-            text: `Поля из записи #${entry.id} станут текущим значением ${key}. История сохранится.`,
+            title: 'Вернуть это значение?',
+            text: `${text}. Это новая правка, история сохранится.`,
             buttonText: 'Вернуть',
-            cancelText: 'Отмена',
+            cancelText: 'Оставить как есть',
             onClose: (decision) => {
                 if (decision !== 'confirm' || !page.isConnected || busy || conflict) return;
+                const restored = { ...config, ...Object.fromEntries(changes) } as Config;
                 void run(async () => {
-                    const next = await revertHistory(entry.id, config.version);
+                    const next = await updateConfig(id, {
+                        value: restored.value,
+                        ...(isFlag ? { rollout_percent: restored.rollout_percent } : {}),
+                        ...(valueType === 'number' ? { constraints: restored.constraints } : {}),
+                        client_visible: restored.client_visible,
+                        description: restored.description,
+                        version: config.version,
+                    });
                     if (!page.isConnected) return;
                     backup = undefined;
                     applyConfig(next);

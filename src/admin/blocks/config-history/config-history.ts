@@ -23,8 +23,10 @@ const dateFormat = new Intl.DateTimeFormat('ru', { dateStyle: 'short' });
 export interface ConfigHistoryOptions {
     /** Только записи этой настройки. Без него -- общая лента всех изменений. */
     configId?: number;
-    /** Вызывается по кнопке «Вернуть это значение». Сам откат и его ошибки обрабатывает вызывающий код. */
+    /** Вызывается по кнопке «Вернуть это значение». Сохранение и его ошибки обрабатывает вызывающий код. */
     onRevert?: (entry: HistoryEntry) => void;
+    /** Изменит ли что-то возврат значения из записи. Если нет, кнопку не показываем. */
+    canRestore?: (entry: HistoryEntry) => boolean;
     /** Уводит на вход при 401. Возвращает true, если увёл. */
     redirectToLogin: (error: unknown) => boolean;
 }
@@ -79,7 +81,8 @@ function diffLines({ before, after }: HistoryEntry): DiffLine[] {
 
 /**
  * Блок «История»: последние изменения настройки или всех настроек, подгрузка страниц
- * и кнопка отката у записей, которые можно откатить. Загружает записи при вызове reload.
+ * и кнопка «Отменить это изменение» у записей, которые можно отменить. Загружает записи
+ * при вызове reload.
  *
  * @param {HTMLElement} root - Блок из config-history.hbs.
  * @param {ConfigHistoryOptions} options
@@ -87,7 +90,7 @@ function diffLines({ before, after }: HistoryEntry): DiffLine[] {
  */
 export function initConfigHistory(
     root: HTMLElement,
-    { configId, onRevert, redirectToLogin }: ConfigHistoryOptions,
+    { configId, onRevert, canRestore, redirectToLogin }: ConfigHistoryOptions,
 ) {
     const items = getElement(root, '.config-history__items');
     const error = getElement(root, '.config-history__error');
@@ -101,9 +104,12 @@ export function initConfigHistory(
     let request = 0;
     let retryAppend = false;
 
-    // Откатить можно только обычную правку: так говорит контракт POST /history/{id}/revert.
+    // Вернуть можно значение после правки, отката или создания настройки, если оно отличается от текущего.
     const isRevertible = (entry: HistoryEntry) =>
-        Boolean(onRevert) && entry.action === 'update' && entry.before !== null;
+        Boolean(onRevert) &&
+        ['update', 'revert', 'create'].includes(entry.action) &&
+        entry.after !== null &&
+        (canRestore?.(entry) ?? true);
 
     function syncDisabled(): void {
         more.disabled = disabled;
