@@ -20,12 +20,13 @@ import type {
     ValueType,
 } from './admin-api.types.js';
 
-// Моки OnlineConf хранят правки в localStorage. Сброс — localStorage.removeItem('mock-admin-store').
-// Имитировать 403 можно через localStorage.setItem('mock-admin-forbidden', '1').
+// Моки админского API OnlineConf. Записи хранятся в localStorage, поэтому правки переживают F5.
+// Вернуть исходные данные: localStorage.removeItem('mock-admin-store').
+
 const FORBIDDEN_KEY = 'mock-admin-forbidden';
 const STORE_KEY = 'mock-admin-store';
 
-// ID совпадает с моковым аккаунтом продукта, чтобы персональное правило действовало и в продукте.
+// user_id совпадает с мок-аккаунтом продукта, чтобы исключение для себя было видно в продукте.
 const ADMIN: UserRef = { user_id: 1, email: 'admin@swipes.ru' };
 
 const SCOPES: ScopeInfo[] = [
@@ -46,6 +47,7 @@ const MAX_DESCRIPTION_LENGTH = 1000;
 const PHOTO_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_OVERRIDES = 10_000;
 
+// Пользователи продукта, которых можно добавить в исключения. Остальные получат 404 USER_NOT_FOUND.
 const USERS: UserRef[] = [
     ADMIN,
     { user_id: 104, email: 'tester@swipes.ru' },
@@ -54,10 +56,13 @@ const USERS: UserRef[] = [
     { user_id: 412, email: 'boris@swipes.ru' },
 ];
 
+/** Всё, что моки хранят в localStorage. */
 interface MockStore {
-    /** Растёт при каждой записи и передаётся в продуктовом GET /config. */
+    /** Номер версии данных. Растёт при каждой записи, его отдаёт GET /config. */
     revision: number;
+    /** Настройки без исключений, как строки списка. */
     configs: Config[];
+    /** Исключения по id настройки, как отдельная таблица на бэкенде. */
     overrides: Record<number, Override[]>;
     /** История изменений, от старых записей к новым. */
     history: HistoryEntry[];
@@ -178,6 +183,9 @@ function loadStore(): MockStore {
 
 const store = loadStore();
 
+/**
+ * Сохраняет данные моков и повышает revision, как бэкенд при любой правке.
+ */
 function saveStore() {
     store.revision = (store.revision ?? 0) + 1;
     localStorage.setItem(STORE_KEY, JSON.stringify(store));
@@ -283,14 +291,27 @@ const validationError = (fields: Record<string, string>) =>
 const isForbidden = () => localStorage.getItem(FORBIDDEN_KEY) === '1';
 const forbidden = () => error(403, 'FORBIDDEN', 'Нет доступа к админке');
 
-/** Проверяет права администратора. За 401 без сессии отвечает checkAccess. */
+/**
+ * Добавляет к обработчику проверку прав. Ответ 401 без сессии отдаёт checkAccess из mocks.ts.
+ * Чтобы проверить экран «Нет доступа», выполните в консоли
+ * localStorage.setItem('mock-admin-forbidden', '1').
+ *
+ * @param {MockHandler} handler - Обработчик, который вызывается при наличии прав.
+ * @returns {MockRoute}
+ */
 function adminOnly(handler: MockHandler): MockRoute {
     return function (url, request) {
         return isForbidden() ? forbidden() : handler(url, request);
     };
 }
 
-/** ID настройки стоит после /configs/, включая маршруты исключений. */
+/**
+ * Находит настройку по id из адреса. id стоит сразу после /configs/, поэтому функция
+ * работает и для /configs/12, и для /configs/12/overrides/104.
+ *
+ * @param {URL} url - Адрес вида /api/v1/admin/configs/12...
+ * @returns {Config|undefined}
+ */
 function findConfig(url: URL): Config | undefined {
     const segments = url.pathname.split('/');
     const id = Number(segments[segments.indexOf('configs') + 1]);
@@ -300,6 +321,13 @@ function findConfig(url: URL): Config | undefined {
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/**
+ * Проверяет число по ограничениям.
+ *
+ * @param {number} value
+ * @param {NumberConstraints|null} constraints
+ * @returns {string|null} Текст ошибки или null, если число подходит.
+ */
 function numberError(value: number, constraints: NumberConstraints | null): string | null {
     const { min, max, integer } = constraints ?? {};
     const hasMin = min !== undefined && min !== null;
@@ -325,6 +353,14 @@ function numberError(value: number, constraints: NumberConstraints | null): stri
     return `Значение должно быть ${integer ? 'целым числом' : 'числом'}${range}`;
 }
 
+/**
+ * Проверяет, что значение подходит под тип. Для числа учитывает ограничения.
+ *
+ * @param {ValueType} valueType
+ * @param {*} value
+ * @param {NumberConstraints|null} constraints
+ * @returns {string|null} Текст ошибки или null, если значение подходит.
+ */
 function valueError(
     valueType: ValueType,
     value: unknown,
@@ -352,6 +388,13 @@ function valueError(
     }
 }
 
+/**
+ * Проверяет структуру profile.photo_upload_policy. Этот ключ читает продукт,
+ * поэтому сервер проверяет не только то, что это объект, но и его поля.
+ *
+ * @param {Object} value
+ * @returns {string|null} Текст ошибки или null, если структура подходит.
+ */
 function photoPolicyError(value: Record<string, unknown>): string | null {
     const size = value.max_file_size_mb;
     if (typeof size !== 'number' || !Number.isInteger(size) || size < 1 || size > 10) {
@@ -370,6 +413,15 @@ function photoPolicyError(value: Record<string, unknown>): string | null {
     return null;
 }
 
+/**
+ * Проверяет значение вместе с правилами конкретного ключа.
+ *
+ * @param {string} key - scope.name.
+ * @param {ValueType} valueType
+ * @param {*} value
+ * @param {NumberConstraints|null} constraints
+ * @returns {string|null}
+ */
 function fullValueError(
     key: string,
     valueType: ValueType,
@@ -388,6 +440,13 @@ function fullValueError(
     return null;
 }
 
+/**
+ * У флага процент обязателен и лежит в 0--100, у конфига процента нет.
+ *
+ * @param {ConfigKind} kind
+ * @param {*} percent
+ * @returns {string|null}
+ */
 function rolloutError(kind: ConfigKind, percent: unknown): string | null {
     if (kind === 'config') {
         return percent === undefined || percent === null ? null : 'У конфига нет процента раскатки';
@@ -398,6 +457,10 @@ function rolloutError(kind: ConfigKind, percent: unknown): string | null {
     return fits ? null : 'Процент должен быть целым числом от 0 до 100';
 }
 
+/**
+ * @param {*} description
+ * @returns {string|null}
+ */
 function descriptionError(description: unknown): string | null {
     if (description === undefined) {
         return null;
@@ -408,6 +471,12 @@ function descriptionError(description: unknown): string | null {
         : `Описание должно быть не длиннее ${MAX_DESCRIPTION_LENGTH} символов`;
 }
 
+/**
+ * Проверяет тело POST /admin/configs по правилам из YAML.
+ *
+ * @param {ConfigCreate} data
+ * @returns {Object<string, string>} Ошибки по полям. Пустой объект -- ошибок нет.
+ */
 function validateCreate(data: ConfigCreate): Record<string, string> {
     const fields: Record<string, string> = {};
 
@@ -449,6 +518,13 @@ function validateCreate(data: ConfigCreate): Record<string, string> {
     return fields;
 }
 
+/**
+ * Проверяет тело PUT /admin/configs/{id}. Тип значения и kind берутся из сохранённой записи.
+ *
+ * @param {Config} config - Сохранённая запись.
+ * @param {ConfigUpdate} data
+ * @returns {Object<string, string>} Ошибки по полям. Пустой объект -- ошибок нет.
+ */
 function validateUpdate(config: Config, data: ConfigUpdate): Record<string, string> {
     const fields: Record<string, string> = {};
     const constraints = data.constraints === undefined ? config.constraints : data.constraints;
@@ -481,6 +557,13 @@ function validateUpdate(config: Config, data: ConfigUpdate): Record<string, stri
     return fields;
 }
 
+/**
+ * GET /admin/configs: фильтрует по scope и kind, ищет подстроку q в ключе без учёта регистра,
+ * сортирует по ключу. Так же работает бэкенд.
+ *
+ * @param {URL} url
+ * @returns {MockResponse}
+ */
 function listConfigs(url: URL): MockResponse {
     const scope = url.searchParams.get('scope') as Scope | null;
     const kind = url.searchParams.get('kind') as ConfigKind | null;
@@ -498,6 +581,12 @@ function listConfigs(url: URL): MockResponse {
     return { status: 200, body: { items } };
 }
 
+/**
+ * GET /admin/configs/{id}: карточка с исключениями или 404 NOT_FOUND.
+ *
+ * @param {URL} url
+ * @returns {MockResponse}
+ */
 function getConfig(url: URL): MockResponse {
     const config = findConfig(url);
     if (!config) {
@@ -508,6 +597,13 @@ function getConfig(url: URL): MockResponse {
     return { status: 200, body: details };
 }
 
+/**
+ * POST /admin/configs: 201 с новой записью, 400 с ошибками полей или 409 ALREADY_EXISTS.
+ *
+ * @param {URL} _url
+ * @param {{body: *}} request
+ * @returns {MockResponse}
+ */
 function createConfig(_url: URL, { body }: { body: unknown }): MockResponse {
     const data = body as ConfigCreate;
 
@@ -550,6 +646,14 @@ function createConfig(_url: URL, { body }: { body: unknown }): MockResponse {
     return { status: 201, body: config };
 }
 
+/**
+ * PUT /admin/configs/{id}: 200 с записью после сохранения. Версия растёт на 1.
+ * Поля constraints и rollout_percent, которых нет в теле, остаются прежними.
+ *
+ * @param {URL} url
+ * @param {{body: *}} request
+ * @returns {MockResponse}
+ */
 function updateConfig(url: URL, { body }: { body: unknown }): MockResponse {
     const config = findConfig(url);
     if (!config) {
@@ -588,6 +692,12 @@ function updateConfig(url: URL, { body }: { body: unknown }): MockResponse {
     return { status: 200, body: config };
 }
 
+/**
+ * DELETE /admin/configs/{id}?version=N: 204 или 409 VERSION_CONFLICT.
+ *
+ * @param {URL} url
+ * @returns {MockResponse}
+ */
 function deleteConfig(url: URL): MockResponse {
     const config = findConfig(url);
     if (!config) {
@@ -610,6 +720,12 @@ function deleteConfig(url: URL): MockResponse {
     return { status: 204 };
 }
 
+/**
+ * Проверяет тело POST /overrides: ровно одно из полей user_id или email и enabled.
+ *
+ * @param {OverrideUpsert} data
+ * @returns {Object<string, string>} Ошибки по полям. Пустой объект -- ошибок нет.
+ */
 function validateOverride(data: OverrideUpsert): Record<string, string> {
     const fields: Record<string, string> = {};
     const { user_id: userId, email } = data;
@@ -633,6 +749,12 @@ function validateOverride(data: OverrideUpsert): Record<string, string> {
     return fields;
 }
 
+/**
+ * Ищет пользователя по user_id или email. Email сравнивается без учёта регистра.
+ *
+ * @param {OverrideUpsert} data
+ * @returns {UserRef|undefined}
+ */
 function findUser(data: OverrideUpsert): UserRef | undefined {
     if (data.user_id !== undefined) {
         return USERS.find((user) => user.user_id === data.user_id);
@@ -642,7 +764,14 @@ function findUser(data: OverrideUpsert): UserRef | undefined {
     return USERS.find((user) => user.email === email);
 }
 
-/** При обновлении правила сохраняет исходные время создания и автора. */
+/**
+ * POST /admin/configs/{id}/overrides: 200 с исключением. Если у пользователя исключение
+ * уже есть, меняет enabled, а время и автор создания остаются прежними.
+ *
+ * @param {URL} url
+ * @param {{body: *}} request
+ * @returns {MockResponse}
+ */
 function upsertOverride(url: URL, { body }: { body: unknown }): MockResponse {
     const config = findConfig(url);
     if (!config) {
@@ -697,6 +826,12 @@ function upsertOverride(url: URL, { body }: { body: unknown }): MockResponse {
     return { status: 200, body: override };
 }
 
+/**
+ * DELETE /admin/configs/{id}/overrides/{user_id}: 204, даже если исключения не было.
+ *
+ * @param {URL} url
+ * @returns {MockResponse}
+ */
 function deleteOverride(url: URL): MockResponse {
     const config = findConfig(url);
     if (!config) {
@@ -803,7 +938,15 @@ export const ADMIN_MOCK_ROUTES: Record<string, MockRoute> = {
     'GET /api/v1/admin/history': adminOnly(listHistory),
 };
 
-/** Стабильный бакет мока. Бэкенд использует SHA-256, поэтому аудитория может различаться. */
+/**
+ * Бакет пользователя 0--9999 для процента раскатки. Бэкенд считает его через SHA-256,
+ * а в моке достаточно любого стабильного хеша: один и тот же пользователь
+ * всегда попадает в один бакет. Поэтому результаты мока и бэкенда для 10% могут различаться.
+ *
+ * @param {Config} flag
+ * @param {number} userId
+ * @returns {number}
+ */
 function mockBucket(flag: Config, userId: number): number {
     let hash = 2166136261;
     for (const char of `${flag.key}:${userId}`) {
@@ -851,7 +994,13 @@ function decideFlag(flag: Config, overrides: Override[], userId: number): FlagDe
     return { enabled, reason: enabled ? 'rollout' : 'outside_rollout', bucket, threshold };
 }
 
-/** Перечитывает localStorage, чтобы подхватить изменения из другой вкладки. */
+/**
+ * Тело ответа продуктового GET /api/v1/config. Читает хранилище заново, чтобы правка
+ * из админки в другой вкладке попала в продукт без перезагрузки.
+ *
+ * @param {number|null} userId - Пользователь из сессии, null для гостя.
+ * @returns {ClientConfig}
+ */
 export function clientConfigBody(userId: number | null): ClientConfig {
     const current = loadStore();
     const body: ClientConfig = { revision: current.revision ?? 0, flags: {}, config: {} };
