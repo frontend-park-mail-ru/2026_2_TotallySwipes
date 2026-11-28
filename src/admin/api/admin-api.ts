@@ -239,3 +239,41 @@ export function updateRolloutPolicy(
 export function deleteRolloutPolicy(policyId: number): Promise<null> {
     return request<null>(`${ADMIN}/rollout-policies/${policyId}`, { method: 'DELETE' });
 }
+
+/**
+ * Переводит флаг на следующую ступень регламента. Доступно, когда у rollout
+ * ready_for_approval = true: с прошлой смены ступени прошла пауза из регламента.
+ *
+ * @param {number} configId - ID флага.
+ * @param {number} version - Версия из последнего GET.
+ * @returns {Promise<Config>} Флаг с новым процентом и новой версией.
+ * @throws {ApiError} 400 STAGE_TOO_EARLY, NO_ROLLOUT_POLICY или ROLLOUT_FINISHED,
+ * 404 NOT_FOUND, 409 VERSION_CONFLICT.
+ */
+export function advanceRollout(configId: number, version: number): Promise<Config> {
+    return request<Config>(`${ADMIN}/configs/${configId}/rollout/advance`, {
+        method: 'POST',
+        body: { version },
+    });
+}
+
+/**
+ * Аварийный откат раскатки до меньшей ступени регламента или до 0. Ждать паузу не нужно.
+ *
+ * @param {number} configId - ID флага.
+ * @param {number} percent - 0 или ступень регламента ниже текущего процента.
+ * @param {number} version - Версия из последнего GET.
+ * @returns {Promise<Config>} Флаг с новым процентом и новой версией.
+ * @throws {ApiError} 400 NO_ROLLOUT_POLICY или VALIDATION_ERROR с ошибкой в fields.percent,
+ * 404 NOT_FOUND, 409 VERSION_CONFLICT.
+ */
+export function rollbackRollout(
+    configId: number,
+    percent: number,
+    version: number,
+): Promise<Config> {
+    return request<Config>(`${ADMIN}/configs/${configId}/rollout/rollback`, {
+        method: 'POST',
+        body: { percent, version },
+    });
+}

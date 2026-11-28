@@ -162,7 +162,11 @@ export interface ConfigUpdate {
     rollout_percent?: number | null;
     /** Ограничения для числа. */
     constraints?: NumberConstraints | null;
-    /** ID регламента раскатки, только у флага. */
+    /**
+     * ID регламента раскатки, только у флага. При привязке процент округляется вниз
+     * до ближайшей ступени или до 0. Пока регламент привязан, поднять процент через PUT нельзя:
+     * только через rollout/advance.
+     */
     rollout_policy_id?: number | null;
     /** Отдавать ли настройку в продуктовый GET /api/v1/config. */
     client_visible: boolean;
@@ -270,7 +274,7 @@ export interface RolloutPolicyInput {
     stages: number[];
     /** Минимальная пауза между ступенями в секундах, от 0. */
     min_interval_seconds: number;
-    /** true -- следующую ступень включает админ кнопкой, false -- система сама после паузы. */
+    /** true -- переход на следующую ступень только по подтверждению админа. */
     requires_approval: boolean;
 }
 

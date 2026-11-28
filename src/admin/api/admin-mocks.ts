@@ -16,6 +16,7 @@ import type {
     OverrideUpsert,
     RolloutPolicy,
     RolloutPolicyInput,
+    RolloutState,
     Scope,
     ScopeInfo,
     UserRef,
@@ -70,6 +71,8 @@ interface MockStore {
     history: HistoryEntry[];
     /** Регламенты раскатки. flags_count не хранится, а считается по флагам. */
     policies: Omit<RolloutPolicy, 'flags_count'>[];
+    /** Когда у флага последний раз менялась ступень, по id флага. От этого момента считается пауза. */
+    stage_changed_at: Record<number, string>;
 }
 
 const INITIAL_POLICIES: MockStore['policies'] = [
@@ -92,6 +95,7 @@ const INITIAL_POLICIES: MockStore['policies'] = [
 const INITIAL_STORE: MockStore = {
     revision: 1,
     policies: INITIAL_POLICIES,
+    stage_changed_at: {},
     configs: [
         {
             id: 12,
@@ -192,7 +196,7 @@ const INITIAL_STORE: MockStore = {
 
 /**
  * Читает данные моков из localStorage. Если там пусто, берёт копию INITIAL_STORE.
- * В данных, сохранённых старой версией моков, может не быть revision, history и policies.
+ * В данных, сохранённых старой версией моков, может не быть новых полей: им даются начальные значения.
  *
  * @returns {MockStore}
  */
@@ -203,6 +207,7 @@ function loadStore(): MockStore {
               revision: 0,
               history: [],
               policies: structuredClone(INITIAL_POLICIES),
+              stage_changed_at: {},
               ...JSON.parse(saved),
           }
         : structuredClone(INITIAL_STORE);
@@ -218,7 +223,8 @@ function saveStore() {
     localStorage.setItem(STORE_KEY, JSON.stringify(store));
 }
 
-const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+const toIso = (date: Date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+const now = () => toIso(new Date(Date.now()));
 
 /**
  * Добавляет запись в историю. На бэкенде это делается в той же транзакции, что и правка.
@@ -250,10 +256,93 @@ function addHistory(
 const UPDATABLE_FIELDS = [
     'value',
     'rollout_percent',
+    'rollout_policy_id',
     'constraints',
     'client_visible',
     'description',
 ] as const;
+
+/**
+ * @param {number|null} id
+ * @returns {Object|undefined} Регламент из хранилища или undefined, если id нет.
+ */
+function policyById(id: number | null) {
+    return store.policies.find((policy) => policy.id === id);
+}
+
+/**
+ * @param {number} percent
+ * @param {number[]} stages - Ступени регламента по возрастанию.
+ * @returns {number} Наибольшая ступень не выше процента или 0.
+ */
+function roundDownToStage(percent: number, stages: number[]): number {
+    return stages.filter((stage) => stage <= percent).at(-1) ?? 0;
+}
+
+/**
+ * @param {number} percent
+ * @param {number[]} stages - Ступени регламента по возрастанию.
+ * @returns {number|null} Первая ступень выше процента или null, если выше нет.
+ */
+function nextStage(percent: number, stages: number[]): number | null {
+    return stages.find((stage) => stage > percent) ?? null;
+}
+
+/**
+ * Состояние раскатки флага. Считается при каждом чтении, потому что ready_for_approval
+ * зависит от текущего времени.
+ *
+ * @param {Config} config
+ * @returns {RolloutState|null} null, если регламент не привязан.
+ */
+function rolloutState(config: Config): RolloutState | null {
+    const policy = policyById(config.rollout_policy_id);
+    if (!policy) {
+        return null;
+    }
+
+    const percent = config.rollout_percent ?? 0;
+    const stageIndex = policy.stages.filter((stage) => stage <= percent).length - 1;
+    const nextPercent = nextStage(percent, policy.stages);
+    const changedAt = Date.parse(store.stage_changed_at[config.id] ?? config.updated_at);
+    const availableAt = changedAt + policy.min_interval_seconds * 1000;
+
+    return {
+        policy_id: policy.id,
+        policy_name: policy.name,
+        stages: policy.stages,
+        stage_index: stageIndex === -1 ? null : stageIndex,
+        next_percent: nextPercent,
+        next_available_at: nextPercent === null ? null : toIso(new Date(availableAt)),
+        ready_for_approval: nextPercent !== null && Date.now() >= availableAt,
+    };
+}
+
+/**
+ * Настройка в том виде, в каком её отдаёт API: с посчитанным rollout.
+ *
+ * @param {Config} config
+ * @returns {Config}
+ */
+const withRollout = (config: Config): Config => ({ ...config, rollout: rolloutState(config) });
+
+/**
+ * Проверяет rollout_policy_id из тела запроса.
+ *
+ * @param {ConfigKind} kind
+ * @param {*} policyId
+ * @returns {string|null} Текст ошибки или null.
+ */
+function policyIdError(kind: ConfigKind, policyId: unknown): string | null {
+    if (policyId === undefined || policyId === null) {
+        return null;
+    }
+    if (kind !== 'flag') {
+        return 'Регламент можно привязать только к флагу';
+    }
+
+    return policyById(policyId as number) ? null : 'Регламент не найден';
+}
 
 /**
  * Поля настройки, которые меняет PUT, в виде объекта для истории.
@@ -544,6 +633,11 @@ function validateCreate(data: ConfigCreate): Record<string, string> {
         fields.description = description;
     }
 
+    const policy = policyIdError(data.kind, data.rollout_policy_id);
+    if (policy) {
+        fields.rollout_policy_id = policy;
+    }
+
     return fields;
 }
 
@@ -583,6 +677,11 @@ function validateUpdate(config: Config, data: ConfigUpdate): Record<string, stri
         fields.version = 'Нужна версия из последнего GET';
     }
 
+    const policy = policyIdError(config.kind, data.rollout_policy_id);
+    if (policy) {
+        fields.rollout_policy_id = policy;
+    }
+
     return fields;
 }
 
@@ -605,7 +704,8 @@ function listConfigs(url: URL): MockResponse {
                 (!kind || config.kind === kind) &&
                 (!q || config.key.toLowerCase().includes(q)),
         )
-        .sort((a, b) => a.key.localeCompare(b.key));
+        .sort((a, b) => a.key.localeCompare(b.key))
+        .map(withRollout);
 
     return { status: 200, body: { items } };
 }
@@ -622,7 +722,10 @@ function getConfig(url: URL): MockResponse {
         return notFound();
     }
 
-    const details: ConfigDetails = { ...config, overrides: store.overrides[config.id] ?? [] };
+    const details: ConfigDetails = {
+        ...withRollout(config),
+        overrides: store.overrides[config.id] ?? [],
+    };
     return { status: 200, body: details };
 }
 
@@ -647,6 +750,12 @@ function createConfig(_url: URL, { body }: { body: unknown }): MockResponse {
     }
 
     const timestamp = now();
+    const policy = data.kind === 'flag' ? policyById(data.rollout_policy_id ?? null) : undefined;
+    let percent = data.kind === 'flag' ? (data.rollout_percent ?? null) : null;
+    if (policy && percent !== null) {
+        percent = roundDownToStage(percent, policy.stages);
+    }
+
     const config: Config = {
         id: Math.max(0, ...store.configs.map((item) => item.id)) + 1,
         scope: data.scope,
@@ -655,9 +764,9 @@ function createConfig(_url: URL, { body }: { body: unknown }): MockResponse {
         kind: data.kind,
         value_type: data.value_type,
         value: data.value as ConfigValue,
-        rollout_percent: data.kind === 'flag' ? (data.rollout_percent ?? null) : null,
+        rollout_percent: percent,
         constraints: data.value_type === 'number' ? (data.constraints ?? null) : null,
-        rollout_policy_id: null,
+        rollout_policy_id: policy?.id ?? null,
         rollout: null,
         client_visible: data.client_visible ?? false,
         description: data.description ?? '',
@@ -669,15 +778,20 @@ function createConfig(_url: URL, { body }: { body: unknown }): MockResponse {
     };
 
     store.configs.push(config);
+    if (policy) {
+        store.stage_changed_at[config.id] = timestamp;
+    }
     addHistory(config, 'create', null, updatableFields(config));
     saveStore();
 
-    return { status: 201, body: config };
+    return { status: 201, body: withRollout(config) };
 }
 
 /**
  * PUT /admin/configs/{id}: 200 с записью после сохранения. Версия растёт на 1.
- * Поля constraints и rollout_percent, которых нет в теле, остаются прежними.
+ * Поля constraints, rollout_percent и rollout_policy_id, которых нет в теле, остаются прежними.
+ * При привязке регламента процент округляется вниз до ступени. Если регламент уже привязан,
+ * поднять процент нельзя: 400 ROLLOUT_POLICY_VIOLATION. Опустить можно всегда.
  *
  * @param {URL} url
  * @param {{body: *}} request
@@ -699,10 +813,34 @@ function updateConfig(url: URL, { body }: { body: unknown }): MockResponse {
         return versionConflict();
     }
 
+    const policyId =
+        data.rollout_policy_id === undefined ? config.rollout_policy_id : data.rollout_policy_id;
+    let percent =
+        data.rollout_percent === undefined ? config.rollout_percent : data.rollout_percent;
+    const policy = policyById(policyId);
+    const currentPercent = config.rollout_percent ?? 0;
+
+    if (policy && percent !== null) {
+        if (policyId !== config.rollout_policy_id) {
+            percent = roundDownToStage(percent, policy.stages);
+        } else if (percent > currentPercent) {
+            const next = nextStage(currentPercent, policy.stages);
+            return error(
+                400,
+                'ROLLOUT_POLICY_VIOLATION',
+                `Процент повышается только по ступеням регламента: следующая — ${next}%`,
+            );
+        }
+    }
+
     const before = updatableFields(config);
 
-    if (config.kind === 'flag' && data.rollout_percent !== undefined) {
-        config.rollout_percent = data.rollout_percent;
+    if (config.kind === 'flag') {
+        if (percent !== config.rollout_percent || policyId !== config.rollout_policy_id) {
+            store.stage_changed_at[config.id] = now();
+        }
+        config.rollout_percent = percent;
+        config.rollout_policy_id = policyId ?? null;
     }
     if (config.value_type === 'number' && data.constraints !== undefined) {
         config.constraints = data.constraints;
@@ -718,7 +856,7 @@ function updateConfig(url: URL, { body }: { body: unknown }): MockResponse {
     addHistory(config, 'update', changes.before, changes.after);
     saveStore();
 
-    return { status: 200, body: config };
+    return { status: 200, body: withRollout(config) };
 }
 
 /**
@@ -880,6 +1018,114 @@ function deleteOverride(url: URL): MockResponse {
     saveStore();
 
     return { status: 204 };
+}
+
+/**
+ * Меняет процент флага по регламенту: повышение ступени или откат. Версия растёт,
+ * пауза до следующей ступени считается заново.
+ *
+ * @param {Config} config
+ * @param {number} percent - Новый процент.
+ * @param {HistoryAction} action - rollout_advance или rollout_rollback.
+ * @returns {MockResponse}
+ */
+function changeStage(config: Config, percent: number, action: HistoryAction): MockResponse {
+    const before = { rollout_percent: config.rollout_percent };
+    const timestamp = now();
+
+    config.rollout_percent = percent;
+    config.version += 1;
+    config.updated_at = timestamp;
+    config.updated_by = ADMIN;
+    store.stage_changed_at[config.id] = timestamp;
+
+    addHistory(config, action, before, { rollout_percent: percent });
+    saveStore();
+
+    return { status: 200, body: withRollout(config) };
+}
+
+/**
+ * @param {string} iso
+ * @returns {string} Время для сообщения, например "12:31".
+ */
+const formatTime = (iso: string) =>
+    new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+
+/**
+ * POST /admin/configs/{id}/rollout/advance: следующая ступень регламента.
+ *
+ * @param {URL} url
+ * @param {{body: *}} request
+ * @returns {MockResponse}
+ */
+function advanceRollout(url: URL, { body }: { body: unknown }): MockResponse {
+    const config = findConfig(url);
+    if (!config) {
+        return notFound();
+    }
+
+    const { version } = (body ?? {}) as { version?: unknown };
+    if (typeof version !== 'number') {
+        return validationError({ version: 'Нужна версия из последнего GET' });
+    }
+    if (version !== config.version) {
+        return versionConflict();
+    }
+
+    const state = rolloutState(config);
+    if (!state) {
+        return error(400, 'NO_ROLLOUT_POLICY', 'У флага не задан регламент раскатки');
+    }
+    if (state.next_percent === null || state.next_available_at === null) {
+        return error(400, 'ROLLOUT_FINISHED', 'Флаг уже раскатан на 100%');
+    }
+    if (!state.ready_for_approval) {
+        const time = formatTime(state.next_available_at);
+        return error(400, 'STAGE_TOO_EARLY', `Следующий этап доступен после ${time}`);
+    }
+
+    return changeStage(config, state.next_percent, 'rollout_advance');
+}
+
+/**
+ * POST /admin/configs/{id}/rollout/rollback: откат до 0 или до ступени ниже текущей.
+ * Пауза не нужна.
+ *
+ * @param {URL} url
+ * @param {{body: *}} request
+ * @returns {MockResponse}
+ */
+function rollbackRollout(url: URL, { body }: { body: unknown }): MockResponse {
+    const config = findConfig(url);
+    if (!config) {
+        return notFound();
+    }
+
+    const { percent, version } = (body ?? {}) as { percent?: unknown; version?: unknown };
+    if (typeof version !== 'number') {
+        return validationError({ version: 'Нужна версия из последнего GET' });
+    }
+
+    const policy = policyById(config.rollout_policy_id);
+    if (!policy) {
+        return error(400, 'NO_ROLLOUT_POLICY', 'У флага не задан регламент раскатки');
+    }
+
+    const current = config.rollout_percent ?? 0;
+    const allowed = [0, ...policy.stages].filter((stage) => stage < current);
+    if (typeof percent !== 'number' || !allowed.includes(percent)) {
+        const message =
+            allowed.length > 0
+                ? `Можно откатить до одного из значений: ${allowed.join(', ')}`
+                : 'Флаг уже на 0%, откатывать некуда';
+        return validationError({ percent: message });
+    }
+    if (version !== config.version) {
+        return versionConflict();
+    }
+
+    return changeStage(config, percent, 'rollout_rollback');
 }
 
 const MAX_POLICY_NAME_LENGTH = 100;
@@ -1130,6 +1376,8 @@ export const ADMIN_MOCK_ROUTES: Record<string, MockRoute> = {
     'POST /api/v1/admin/configs/{id}/overrides': adminOnly(upsertOverride),
     'DELETE /api/v1/admin/configs/{id}/overrides/{id}': adminOnly(deleteOverride),
     'GET /api/v1/admin/configs/{id}/evaluate': adminOnly(evaluateConfig),
+    'POST /api/v1/admin/configs/{id}/rollout/advance': adminOnly(advanceRollout),
+    'POST /api/v1/admin/configs/{id}/rollout/rollback': adminOnly(rollbackRollout),
     'GET /api/v1/admin/history': adminOnly(listHistory),
     'GET /api/v1/admin/rollout-policies': adminOnly(listPolicies),
     'POST /api/v1/admin/rollout-policies': adminOnly(createPolicy),
