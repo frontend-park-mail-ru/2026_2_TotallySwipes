@@ -14,12 +14,13 @@
 
         <form class="card config-details__form">
             <fieldset class="config-details__fields">
-                {{#if isBool}}
+                {{#if isFlag}}
+                    {{{flagRollout}}}
+                {{else if isBool}}
                     <label class="config-details__checkbox">
-                        <input type="checkbox" name="value"{{#if isFlag}} disabled{{/if}}>
-                        {{#if isFlag}}Флаг включён глобально{{else}}Значение включено{{/if}}
+                        <input type="checkbox" name="value">
+                        Значение включено
                     </label>
-                    {{#if isFlag}}<p class="form-field__hint config-details__rollout"></p>{{/if}}
                 {{else}}
                     <label class="form-field">
                         <span class="form-field__label">Значение</span>
@@ -52,6 +53,7 @@
                 <button class="button button_view_outline config-details__delete" type="button">Удалить</button>
             </div>
         </form>
+        {{{flagOverrides}}}
     {{else}}
         <h1 class="config-details__title" id="config-details-title">{{message}}</h1>
         {{#if retry}}<button class="button button_view_outline config-details__retry" type="button">Повторить</button>{{/if}}

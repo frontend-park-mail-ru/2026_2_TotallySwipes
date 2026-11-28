@@ -28,7 +28,8 @@
     @include v.text-style('caption-13-regular');
 }
 
-.config-details__form {
+.config-details__form,
+.config-details__overrides {
     width: 100%;
     max-width: 640px;
     border: 1px solid v.$color-border-default;
@@ -87,7 +88,8 @@
 }
 
 @media (max-width: v.$breakpoint-mobile) {
-    .config-details__form {
+    .config-details__form,
+    .config-details__overrides {
         padding: 16px;
     }
 }

@@ -3,18 +3,24 @@ import { showModal } from '../../../blocks/modal/modal.js';
 import type { Router } from '../../../router.js';
 import { getElement, type TypedForm } from '../../../utils/dom.js';
 import { deleteConfig, getConfig, isForbidden, updateConfig } from '../../api/admin-api.js';
-import type { Config, ConfigValue } from '../../api/admin-api.types.js';
+import type { Config, ConfigDetails, ConfigValue } from '../../api/admin-api.types.js';
 import { parseConfigValue } from '../config-value/config-value.js';
+import flagOverridesHbs from '../flag-overrides/flag-overrides.hbs';
+import { initFlagOverrides } from '../flag-overrides/flag-overrides.js';
+import flagRolloutHbs from '../flag-rollout/flag-rollout.hbs';
+import { initFlagRollout } from '../flag-rollout/flag-rollout.js';
 import configDetailsHbs from './config-details.hbs';
 
 interface ConfigDetailsFields {
     value: HTMLInputElement | HTMLTextAreaElement;
+    rollout_percent: HTMLInputElement;
     description: HTMLTextAreaElement;
     client_visible: HTMLInputElement;
 }
 
 interface Draft {
     value: string | boolean;
+    rollout_percent: number | null;
     description: string;
     client_visible: boolean;
 }
@@ -60,7 +66,7 @@ export async function renderConfigDetails(
 
 function renderEditor(
     page: HTMLElement,
-    initialConfig: Config,
+    initialConfig: ConfigDetails,
     router: Router,
     redirectToLogin: (error: unknown) => boolean,
 ): void {
@@ -81,6 +87,8 @@ function renderEditor(
         isNumber: valueType === 'number',
         isStructured,
         valueHint,
+        flagRollout: isFlag ? flagRolloutHbs() : '',
+        flagOverrides: isFlag ? flagOverridesHbs() : '',
     });
 
     const form = getElement<TypedForm<ConfigDetailsFields>>(page, '.config-details__form');
@@ -97,6 +105,16 @@ function renderEditor(
     let conflict = false;
     let backup: Partial<Draft> | undefined;
     let savedDraft: Draft;
+    const rollout = isFlag ? initFlagRollout(getElement(form, '.flag-rollout')) : null;
+    const overrides = isFlag
+        ? initFlagOverrides(getElement(page, '.flag-overrides'), initialConfig, {
+              redirectToLogin,
+              onBusyChange: setBusy,
+              onRefresh(next) {
+                  if (next.version !== config.version) showConflict();
+              },
+          })
+        : null;
 
     function readDraft(): Draft {
         return {
@@ -104,6 +122,7 @@ function renderEditor(
                 isBool && fields.value instanceof HTMLInputElement
                     ? fields.value.checked
                     : fields.value.value,
+            rollout_percent: rollout ? fields.rollout_percent.valueAsNumber : null,
             description: fields.description.value,
             client_visible: fields.client_visible.checked,
         };
@@ -114,6 +133,10 @@ function renderEditor(
             fields.value.checked = draft.value === true;
         } else {
             fields.value.value = String(draft.value);
+        }
+        if (rollout) {
+            fields.rollout_percent.value = String(draft.rollout_percent ?? 0);
+            rollout.sync();
         }
         fields.description.value = draft.description;
         fields.client_visible.checked = draft.client_visible;
@@ -126,6 +149,7 @@ function renderEditor(
         if (isStructured) value = JSON.stringify(next.value, null, 2);
         writeDraft({
             value,
+            rollout_percent: next.rollout_percent,
             description: next.description,
             client_visible: next.client_visible,
         });
@@ -134,9 +158,8 @@ function renderEditor(
         getElement(page, '.config-details__author').textContent = next.updated_by.email;
         updated.dateTime = next.updated_at;
         updated.textContent = dateFormat.format(new Date(next.updated_at));
-        if (isFlag)
-            getElement(page, '.config-details__rollout').textContent =
-                `Раскатка: ${next.rollout_percent ?? 0}%`;
+        if (rollout) rollout.setPolicy(next.rollout?.policy_name ?? '');
+        if (overrides) overrides.setGlobalEnabled(next.value === true);
     }
 
     function setMessage(element: HTMLElement, message: string): void {
@@ -152,11 +175,25 @@ function renderEditor(
         reload.hidden = !conflict;
         restore.disabled = busy || conflict;
         restore.hidden = !backup;
+        if (overrides) overrides.setDisabled(busy || conflict);
+    }
+
+    function setBusy(pending: boolean): void {
+        busy = pending;
+        syncActions();
+    }
+
+    function showConflict(): void {
+        conflict = true;
+        setMessage(status, '');
+        setMessage(
+            alert,
+            'Настройку уже изменили. Загрузите свежую версию. Черновик можно будет вернуть.',
+        );
     }
 
     async function run(action: () => Promise<void>, fallback: string): Promise<void> {
-        busy = true;
-        syncActions();
+        setBusy(true);
         setMessage(alert, '');
         setMessage(status, '');
         try {
@@ -167,15 +204,13 @@ function renderEditor(
             if (error instanceof ApiError && error.status < 500) {
                 message = Object.values(error.fields ?? {}).join(' ') || error.message;
                 if (error.code === 'VERSION_CONFLICT') {
-                    conflict = true;
-                    message =
-                        'Настройку уже изменили. Загрузите свежую версию. Черновик можно будет вернуть.';
+                    showConflict();
+                    return;
                 }
             }
             setMessage(alert, message);
         } finally {
-            busy = false;
-            syncActions();
+            setBusy(false);
         }
     }
 
@@ -201,6 +236,7 @@ function renderEditor(
         void run(async () => {
             const next = await updateConfig(id, {
                 value,
+                ...(isFlag ? { rollout_percent: draft.rollout_percent } : {}),
                 client_visible: draft.client_visible,
                 description:
                     draft.description === savedDraft.description
@@ -227,7 +263,10 @@ function renderEditor(
             const next = await getConfig(id);
             if (!page.isConnected) return;
             const changes = { ...backup };
-            if (!isFlag && draft.value !== savedDraft.value) changes.value = draft.value;
+            if (draft.value !== savedDraft.value) changes.value = draft.value;
+            if (draft.rollout_percent !== savedDraft.rollout_percent) {
+                changes.rollout_percent = draft.rollout_percent;
+            }
             if (draft.description !== savedDraft.description)
                 changes.description = draft.description;
             if (draft.client_visible !== savedDraft.client_visible) {
@@ -235,6 +274,7 @@ function renderEditor(
             }
             backup = Object.keys(changes).length ? changes : undefined;
             applyConfig(next);
+            if (overrides) overrides.setSnapshot(next);
             conflict = false;
             setMessage(status, `Загружена версия ${next.version}.`);
         }, 'Не удалось загрузить свежую версию. Попробуйте ещё раз.');
@@ -258,7 +298,7 @@ function renderEditor(
             buttonText: 'Удалить',
             cancelText: 'Отмена',
             onClose: (decision) => {
-                if (decision !== 'confirm' || !page.isConnected) return;
+                if (decision !== 'confirm' || !page.isConnected || busy || conflict) return;
                 void run(async () => {
                     await deleteConfig(id, config.version);
                     if (page.isConnected) router.go('/admin/configs', { replace: true });
