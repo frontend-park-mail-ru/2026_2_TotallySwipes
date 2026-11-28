@@ -1,5 +1,9 @@
 @use '../../../variables' as v;
 
+$card-max-width: 640px;
+$side-min-width: 320px;
+$gap: 16px;
+
 .config-details {
     display: grid;
     justify-items: start;
@@ -28,10 +32,20 @@
     @include v.text-style('caption-13-regular');
 }
 
-.config-details__form,
-.config-details__overrides {
+.config-details__columns,
+.config-details__main {
+    display: grid;
+    justify-items: start;
+    gap: $gap;
     width: 100%;
-    max-width: 640px;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.config-details__form,
+.config-details__overrides,
+.config-details__history {
+    width: 100%;
+    max-width: $card-max-width;
     border: 1px solid v.$color-border-default;
 }
 
@@ -87,9 +101,21 @@
     display: none;
 }
 
+@media (min-width: (v.$breakpoint-tablet + 1px)) {
+    .config-details__columns {
+        grid-template-columns: minmax(0, $card-max-width) minmax($side-min-width, 1fr);
+        align-items: start;
+    }
+
+    .config-details__history {
+        max-width: none;
+    }
+}
+
 @media (max-width: v.$breakpoint-mobile) {
     .config-details__form,
-    .config-details__overrides {
+    .config-details__overrides,
+    .config-details__history {
         padding: 16px;
     }
 }
