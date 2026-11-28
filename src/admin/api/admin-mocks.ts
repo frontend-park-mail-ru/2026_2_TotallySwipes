@@ -14,6 +14,8 @@ import type {
     NumberConstraints,
     Override,
     OverrideUpsert,
+    RolloutPolicy,
+    RolloutPolicyInput,
     Scope,
     ScopeInfo,
     UserRef,
@@ -66,10 +68,30 @@ interface MockStore {
     overrides: Record<number, Override[]>;
     /** История изменений, от старых записей к новым. */
     history: HistoryEntry[];
+    /** Регламенты раскатки. flags_count не хранится, а считается по флагам. */
+    policies: Omit<RolloutPolicy, 'flags_count'>[];
 }
+
+const INITIAL_POLICIES: MockStore['policies'] = [
+    {
+        id: 1,
+        name: 'Стандарт',
+        stages: [1, 10, 25, 50, 100],
+        min_interval_seconds: 60,
+        requires_approval: true,
+    },
+    {
+        id: 2,
+        name: 'Осторожно',
+        stages: [1, 5, 10, 20, 50, 100],
+        min_interval_seconds: 600,
+        requires_approval: true,
+    },
+];
 
 const INITIAL_STORE: MockStore = {
     revision: 1,
+    policies: INITIAL_POLICIES,
     configs: [
         {
             id: 12,
@@ -170,14 +192,19 @@ const INITIAL_STORE: MockStore = {
 
 /**
  * Читает данные моков из localStorage. Если там пусто, берёт копию INITIAL_STORE.
- * В данных, сохранённых старой версией моков, может не быть revision и history.
+ * В данных, сохранённых старой версией моков, может не быть revision, history и policies.
  *
  * @returns {MockStore}
  */
 function loadStore(): MockStore {
     const saved = localStorage.getItem(STORE_KEY);
     return saved
-        ? { revision: 0, history: [], ...JSON.parse(saved) }
+        ? {
+              revision: 0,
+              history: [],
+              policies: structuredClone(INITIAL_POLICIES),
+              ...JSON.parse(saved),
+          }
         : structuredClone(INITIAL_STORE);
 }
 
@@ -196,21 +223,21 @@ const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 /**
  * Добавляет запись в историю. На бэкенде это делается в той же транзакции, что и правка.
  *
- * @param {Config} config - Настройка, которую изменили.
+ * @param {Config|null} config - Настройка, которую изменили. null для регламентов.
  * @param {HistoryAction} action
  * @param {Object|null} before - Изменённые поля до правки.
  * @param {Object|null} after - Изменённые поля после правки.
  */
 function addHistory(
-    config: Config,
+    config: Config | null,
     action: HistoryAction,
     before: Record<string, unknown> | null,
     after: Record<string, unknown> | null,
 ) {
     store.history.push({
         id: Math.max(0, ...store.history.map((entry) => entry.id)) + 1,
-        config_id: config.id,
-        key: config.key,
+        config_id: config?.id ?? null,
+        key: config?.key ?? null,
         action,
         before,
         after,
@@ -855,6 +882,172 @@ function deleteOverride(url: URL): MockResponse {
     return { status: 204 };
 }
 
+const MAX_POLICY_NAME_LENGTH = 100;
+const MAX_POLICY_STAGES = 20;
+
+/**
+ * Регламент в том виде, в каком его отдаёт API: с числом привязанных флагов.
+ *
+ * @param {Object} policy - Регламент из хранилища.
+ * @returns {RolloutPolicy}
+ */
+function withFlagsCount(policy: MockStore['policies'][number]): RolloutPolicy {
+    const flags = store.configs.filter((config) => config.rollout_policy_id === policy.id);
+    return { ...policy, flags_count: flags.length };
+}
+
+/**
+ * Проверяет тело POST и PUT /rollout-policies по правилам из YAML.
+ *
+ * @param {RolloutPolicyInput} data
+ * @returns {Object<string, string>} Ошибки по полям. Пустой объект -- ошибок нет.
+ */
+function validatePolicy(data: RolloutPolicyInput): Record<string, string> {
+    const fields: Record<string, string> = {};
+    const name = typeof data.name === 'string' ? data.name.trim() : '';
+
+    if (name.length < 1 || name.length > MAX_POLICY_NAME_LENGTH) {
+        fields.name = `Название от 1 до ${MAX_POLICY_NAME_LENGTH} символов`;
+    }
+
+    const { stages } = data;
+    const stagesFit =
+        Array.isArray(stages) &&
+        stages.length >= 2 &&
+        stages.length <= MAX_POLICY_STAGES &&
+        stages.every(
+            (stage, index) =>
+                Number.isInteger(stage) &&
+                stage >= 1 &&
+                stage <= 100 &&
+                (index === 0 || stage > stages[index - 1]),
+        ) &&
+        stages[stages.length - 1] === 100;
+    if (!stagesFit) {
+        fields.stages = `От 2 до ${MAX_POLICY_STAGES} ступеней по возрастанию от 1 до 100, последняя — 100`;
+    }
+
+    const interval = data.min_interval_seconds;
+    if (!Number.isInteger(interval) || interval < 0) {
+        fields.min_interval_seconds = 'Целое число секунд, не меньше 0';
+    }
+
+    if (typeof data.requires_approval !== 'boolean') {
+        fields.requires_approval = 'Нужно true или false';
+    }
+
+    return fields;
+}
+
+/**
+ * Регламент из тела запроса без лишних полей.
+ *
+ * @param {RolloutPolicyInput} data - Уже проверенное тело.
+ * @returns {RolloutPolicyInput}
+ */
+const policyFields = (data: RolloutPolicyInput): RolloutPolicyInput => ({
+    name: data.name.trim(),
+    stages: data.stages,
+    min_interval_seconds: data.min_interval_seconds,
+    requires_approval: data.requires_approval,
+});
+
+/**
+ * @param {URL} url - Адрес вида /api/v1/admin/rollout-policies/1.
+ * @returns {Object|undefined} Регламент с id из адреса.
+ */
+function findPolicy(url: URL) {
+    const id = Number(url.pathname.split('/').pop());
+    return store.policies.find((policy) => policy.id === id);
+}
+
+const policyNotFound = () => error(404, 'NOT_FOUND', 'Регламент не найден');
+
+/**
+ * GET /admin/rollout-policies.
+ *
+ * @returns {MockResponse}
+ */
+function listPolicies(): MockResponse {
+    return { status: 200, body: { items: store.policies.map(withFlagsCount) } };
+}
+
+/**
+ * POST /admin/rollout-policies: 201 с регламентом или 400 с ошибками полей.
+ *
+ * @param {URL} _url
+ * @param {{body: *}} request
+ * @returns {MockResponse}
+ */
+function createPolicy(_url: URL, { body }: { body: unknown }): MockResponse {
+    const data = body as RolloutPolicyInput;
+    const fields = validatePolicy(data);
+    if (Object.keys(fields).length > 0) {
+        return validationError(fields);
+    }
+
+    const policy = {
+        id: Math.max(0, ...store.policies.map((item) => item.id)) + 1,
+        ...policyFields(data),
+    };
+    store.policies.push(policy);
+    addHistory(null, 'policy_create', null, { ...policy });
+    saveStore();
+
+    return { status: 201, body: withFlagsCount(policy) };
+}
+
+/**
+ * PUT /admin/rollout-policies/{id}: 200 с регламентом. Проценты привязанных флагов
+ * не меняются, следующая ступень берётся из нового списка.
+ *
+ * @param {URL} url
+ * @param {{body: *}} request
+ * @returns {MockResponse}
+ */
+function updatePolicy(url: URL, { body }: { body: unknown }): MockResponse {
+    const policy = findPolicy(url);
+    if (!policy) {
+        return policyNotFound();
+    }
+
+    const data = body as RolloutPolicyInput;
+    const fields = validatePolicy(data);
+    if (Object.keys(fields).length > 0) {
+        return validationError(fields);
+    }
+
+    const before = { ...policy };
+    Object.assign(policy, policyFields(data));
+    const changes = changedFields(before, { ...policy });
+    addHistory(null, 'policy_update', changes.before, changes.after);
+    saveStore();
+
+    return { status: 200, body: withFlagsCount(policy) };
+}
+
+/**
+ * DELETE /admin/rollout-policies/{id}: 204 или 409 POLICY_IN_USE, если к нему привязаны флаги.
+ *
+ * @param {URL} url
+ * @returns {MockResponse}
+ */
+function deletePolicy(url: URL): MockResponse {
+    const policy = findPolicy(url);
+    if (!policy) {
+        return policyNotFound();
+    }
+    if (withFlagsCount(policy).flags_count > 0) {
+        return error(409, 'POLICY_IN_USE', 'Регламент используется флагами');
+    }
+
+    store.policies = store.policies.filter((item) => item !== policy);
+    addHistory(null, 'policy_delete', { ...policy }, null);
+    saveStore();
+
+    return { status: 204 };
+}
+
 const USER_ID_PATTERN = /^[1-9][0-9]{0,18}$/;
 
 /**
@@ -938,6 +1131,10 @@ export const ADMIN_MOCK_ROUTES: Record<string, MockRoute> = {
     'DELETE /api/v1/admin/configs/{id}/overrides/{id}': adminOnly(deleteOverride),
     'GET /api/v1/admin/configs/{id}/evaluate': adminOnly(evaluateConfig),
     'GET /api/v1/admin/history': adminOnly(listHistory),
+    'GET /api/v1/admin/rollout-policies': adminOnly(listPolicies),
+    'POST /api/v1/admin/rollout-policies': adminOnly(createPolicy),
+    'PUT /api/v1/admin/rollout-policies/{id}': adminOnly(updatePolicy),
+    'DELETE /api/v1/admin/rollout-policies/{id}': adminOnly(deletePolicy),
 };
 
 /**

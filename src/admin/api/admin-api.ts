@@ -10,6 +10,8 @@ import type {
     HistoryPage,
     Override,
     OverrideUpsert,
+    RolloutPolicy,
+    RolloutPolicyInput,
     ItemsResponse,
     ScopeInfo,
     UserRef,
@@ -184,4 +186,56 @@ export function evaluateFlag(configId: number, userId: string): Promise<Evaluate
     return request<EvaluateResult>(`${ADMIN}/configs/${configId}/evaluate`, {
         query: { user_id: userId.trim() },
     });
+}
+
+/**
+ * Возвращает регламенты раскатки.
+ *
+ * @returns {Promise<RolloutPolicy[]>}
+ * @throws {ApiError}
+ */
+export async function listRolloutPolicies(): Promise<RolloutPolicy[]> {
+    const { items } = await request<ItemsResponse<RolloutPolicy>>(`${ADMIN}/rollout-policies`);
+    return items;
+}
+
+/**
+ * Создаёт регламент раскатки.
+ *
+ * @param {RolloutPolicyInput} data
+ * @returns {Promise<RolloutPolicy>}
+ * @throws {ApiError} 400 VALIDATION_ERROR с ошибками в fields, например у stages.
+ */
+export function createRolloutPolicy(data: RolloutPolicyInput): Promise<RolloutPolicy> {
+    return request<RolloutPolicy>(`${ADMIN}/rollout-policies`, { method: 'POST', body: data });
+}
+
+/**
+ * Изменяет регламент. Привязанные флаги остаются на текущем проценте,
+ * а следующая ступень берётся уже из нового списка.
+ *
+ * @param {number} policyId
+ * @param {RolloutPolicyInput} data
+ * @returns {Promise<RolloutPolicy>}
+ * @throws {ApiError} 400 VALIDATION_ERROR, 404 NOT_FOUND.
+ */
+export function updateRolloutPolicy(
+    policyId: number,
+    data: RolloutPolicyInput,
+): Promise<RolloutPolicy> {
+    return request<RolloutPolicy>(`${ADMIN}/rollout-policies/${policyId}`, {
+        method: 'PUT',
+        body: data,
+    });
+}
+
+/**
+ * Удаляет регламент. Регламент, к которому привязаны флаги, удалить нельзя.
+ *
+ * @param {number} policyId
+ * @returns {Promise<null>} У ответа 204 тела нет.
+ * @throws {ApiError} 404 NOT_FOUND, 409 POLICY_IN_USE.
+ */
+export function deleteRolloutPolicy(policyId: number): Promise<null> {
+    return request<null>(`${ADMIN}/rollout-policies/${policyId}`, { method: 'DELETE' });
 }
