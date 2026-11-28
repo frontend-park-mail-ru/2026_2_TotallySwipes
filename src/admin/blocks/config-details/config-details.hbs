@@ -12,49 +12,53 @@
             </p>
         </header>
 
-        <form class="card config-details__form">
-            <fieldset class="config-details__fields">
-                {{#if isFlag}}
-                    {{{flagRollout}}}
-                {{else if isBool}}
-                    <label class="config-details__checkbox">
-                        <input type="checkbox" name="value">
-                        Значение включено
-                    </label>
-                {{else}}
-                    <label class="form-field">
-                        <span class="form-field__label">Значение</span>
-                        {{#if isNumber}}
-                            <input class="form-field__input" type="number" name="value" step="any" required>
+        <div class="config-details__columns">
+            <div class="config-details__main">
+                <form class="card config-details__form">
+                    <fieldset class="config-details__fields">
+                        {{#if isFlag}}
+                            {{{flagRollout}}}
+                        {{else if isBool}}
+                            <label class="config-details__checkbox">
+                                <input type="checkbox" name="value">
+                                Значение включено
+                            </label>
                         {{else}}
-                            <textarea class="form-field__input form-field__input_textarea{{#if isStructured}} config-details__json{{/if}}" name="value" rows="6"{{#if isStructured}} spellcheck="false"{{/if}}></textarea>
+                            <label class="form-field">
+                                <span class="form-field__label">Значение</span>
+                                {{#if isNumber}}
+                                    <input class="form-field__input" type="number" name="value" step="any" required>
+                                {{else}}
+                                    <textarea class="form-field__input form-field__input_textarea{{#if isStructured}} config-details__json{{/if}}" name="value" rows="6"{{#if isStructured}} spellcheck="false"{{/if}}></textarea>
+                                {{/if}}
+                                {{#if valueHint}}<span class="form-field__hint">{{valueHint}}</span>{{/if}}
+                            </label>
                         {{/if}}
-                        {{#if valueHint}}<span class="form-field__hint">{{valueHint}}</span>{{/if}}
-                    </label>
-                {{/if}}
 
-                <label class="form-field">
-                    <span class="form-field__label">Описание</span>
-                    <textarea class="form-field__input form-field__input_textarea config-details__description" name="description" rows="2" maxlength="1000"></textarea>
-                </label>
-                <label class="config-details__checkbox">
-                    <input type="checkbox" name="client_visible">
-                    Отдавать продуктовому фронту
-                </label>
-            </fieldset>
+                        <label class="form-field">
+                            <span class="form-field__label">Описание</span>
+                            <textarea class="form-field__input form-field__input_textarea config-details__description" name="description" rows="2" maxlength="1000"></textarea>
+                        </label>
+                        <label class="config-details__checkbox">
+                            <input type="checkbox" name="client_visible">
+                            Отдавать продуктовому фронту
+                        </label>
+                    </fieldset>
 
-            <p class="config-details__error" role="alert" hidden></p>
-            <p class="config-details__status" role="status" hidden></p>
+                    <p class="config-details__error" role="alert" hidden></p>
+                    <p class="config-details__status" role="status" hidden></p>
 
-            <div class="config-details__actions">
-                <button class="button button_view_primary config-details__save" type="submit">Сохранить</button>
-                <button class="button button_view_outline config-details__reload" type="button" hidden>Загрузить свежую версию</button>
-                <button class="button button_view_outline config-details__restore" type="button" hidden>Вернуть черновик</button>
-                <button class="button button_view_outline config-details__delete" type="button">Удалить</button>
+                    <div class="config-details__actions">
+                        <button class="button button_view_primary config-details__save" type="submit">Сохранить</button>
+                        <button class="button button_view_outline config-details__reload" type="button" hidden>Загрузить свежую версию</button>
+                        <button class="button button_view_outline config-details__restore" type="button" hidden>Вернуть черновик</button>
+                        <button class="button button_view_outline config-details__delete" type="button">Удалить</button>
+                    </div>
+                </form>
+                {{{flagOverrides}}}
             </div>
-        </form>
-        {{{flagOverrides}}}
-        {{{configHistory}}}
+            {{{configHistory}}}
+        </div>
     {{else}}
         <h1 class="config-details__title" id="config-details-title">{{message}}</h1>
         {{#if retry}}<button class="button button_view_outline config-details__retry" type="button">Повторить</button>{{/if}}

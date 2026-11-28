@@ -28,6 +28,15 @@
     @include v.text-style('caption-13-regular');
 }
 
+.config-details__columns,
+.config-details__main {
+    display: grid;
+    justify-items: start;
+    gap: 16px;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+}
+
 .config-details__form,
 .config-details__overrides,
 .config-details__history {
@@ -88,9 +97,17 @@
     display: none;
 }
 
+@media (min-width: (v.$breakpoint-tablet + 1px)) {
+    .config-details__columns {
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+        align-items: start;
+    }
+}
+
 @media (max-width: v.$breakpoint-mobile) {
     .config-details__form,
-    .config-details__overrides {
+    .config-details__overrides,
+    .config-details__history {
         padding: 16px;
     }
 }
