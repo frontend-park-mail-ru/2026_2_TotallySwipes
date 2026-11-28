@@ -1,5 +1,9 @@
 @use '../../../variables' as v;
 
+$card-max-width: 640px;
+$side-min-width: 320px;
+$gap: 16px;
+
 .config-details {
     display: grid;
     justify-items: start;
@@ -32,7 +36,7 @@
 .config-details__main {
     display: grid;
     justify-items: start;
-    gap: 16px;
+    gap: $gap;
     width: 100%;
     grid-template-columns: minmax(0, 1fr);
 }
@@ -41,7 +45,7 @@
 .config-details__overrides,
 .config-details__history {
     width: 100%;
-    max-width: 640px;
+    max-width: $card-max-width;
     border: 1px solid v.$color-border-default;
 }
 
@@ -99,8 +103,12 @@
 
 @media (min-width: (v.$breakpoint-tablet + 1px)) {
     .config-details__columns {
-        grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+        grid-template-columns: minmax(0, $card-max-width) minmax($side-min-width, 1fr);
         align-items: start;
+    }
+
+    .config-details__history {
+        max-width: none;
     }
 }
 
