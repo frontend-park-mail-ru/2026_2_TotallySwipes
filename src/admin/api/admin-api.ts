@@ -5,6 +5,8 @@ import type {
     ConfigDetails,
     ConfigsFilter,
     ConfigUpdate,
+    HistoryFilter,
+    HistoryPage,
     Override,
     OverrideUpsert,
     ItemsResponse,
@@ -74,5 +76,22 @@ export function upsertOverride(configId: number, data: OverrideUpsert): Promise<
 export function deleteOverride(configId: number, userId: number): Promise<null> {
     return request<null>(`${ADMIN}/configs/${configId}/overrides/${userId}`, {
         method: 'DELETE',
+    });
+}
+
+/**
+ * Возвращает страницу истории изменений, от новых записей к старым.
+ * Следующая страница: тот же фильтр и beforeId = next_before_id из прошлого ответа.
+ *
+ * @param {HistoryFilter} [filter]
+ * @param {number} [filter.configId] - Только записи этой настройки, для карточки.
+ * @param {number} [filter.beforeId] - Записи старше этой.
+ * @param {number} [filter.limit] - Сколько записей вернуть, 1--100.
+ * @returns {Promise<HistoryPage>}
+ * @throws {ApiError}
+ */
+export function listHistory(filter: HistoryFilter = {}): Promise<HistoryPage> {
+    return request<HistoryPage>(`${ADMIN}/history`, {
+        query: { config_id: filter.configId, before_id: filter.beforeId, limit: filter.limit },
     });
 }

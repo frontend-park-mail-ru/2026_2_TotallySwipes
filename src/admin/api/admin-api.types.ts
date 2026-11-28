@@ -120,6 +120,63 @@ export interface ConfigUpdate {
     version: number;
 }
 
+/** Что сделали в записи истории. */
+export type HistoryAction =
+    | 'create'
+    | 'update'
+    | 'delete'
+    | 'revert'
+    | 'override_set'
+    | 'override_delete'
+    | 'admin_add'
+    | 'admin_remove'
+    | 'rollout_advance'
+    | 'rollout_rollback'
+    | 'policy_create'
+    | 'policy_update'
+    | 'policy_delete';
+
+/** Одна запись истории: кто, когда и что изменил. */
+export interface HistoryEntry {
+    /** ID записи. По нему загружается следующая страница. */
+    id: number;
+    /** ID настройки. null для действий не с настройкой, например с админами. */
+    config_id: number | null;
+    /** scope.name настройки. null, как и config_id. */
+    key: string | null;
+    /** Что сделали. */
+    action: HistoryAction;
+    /** [extra] Для action = revert -- ID записи, значение из которой вернули. */
+    reverted_from?: number | null;
+    /** Изменённые поля до правки. null для create. */
+    before: Record<string, unknown> | null;
+    /** Изменённые поля после правки. null для delete. */
+    after: Record<string, unknown> | null;
+    /** Кто сделал. */
+    actor: UserRef;
+    /** Когда сделали. */
+    created_at: string;
+}
+
+/** Параметры GET /admin/history. */
+export interface HistoryFilter {
+    /** Только записи этой настройки. Без него -- общая лента. */
+    configId?: number;
+    /** Записи старше этой. Для следующей страницы передаётся next_before_id. */
+    beforeId?: number;
+    /** Сколько записей вернуть, 1--100. По умолчанию 50. */
+    limit?: number;
+}
+
+/** Страница истории, от новых записей к старым. */
+export interface HistoryPage {
+    /** Записи страницы. */
+    items: HistoryEntry[];
+    /** beforeId для следующей страницы. null -- записей больше нет. */
+    next_before_id: number | null;
+}
+
+/** Фильтры списка. Если поле не задано, фильтр не применяется. */
 export interface ConfigsFilter {
     scope?: Scope;
     kind?: ConfigKind;

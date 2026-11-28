@@ -7,6 +7,8 @@ import type {
     ConfigKind,
     ConfigUpdate,
     ConfigValue,
+    HistoryAction,
+    HistoryEntry,
     NumberConstraints,
     Override,
     OverrideUpsert,
@@ -55,6 +57,8 @@ interface MockStore {
     revision: number;
     configs: Config[];
     overrides: Record<number, Override[]>;
+    /** История изменений, от старых записей к новым. */
+    history: HistoryEntry[];
 }
 
 const INITIAL_STORE: MockStore = {
@@ -123,11 +127,51 @@ const INITIAL_STORE: MockStore = {
             },
         ],
     },
+    history: [
+        {
+            id: 901,
+            config_id: 12,
+            key: 'matching.timepad_enabled',
+            action: 'update',
+            before: { rollout_percent: 100 },
+            after: { rollout_percent: 10 },
+            actor: ADMIN,
+            created_at: '2026-11-28T12:30:00Z',
+        },
+        {
+            id: 902,
+            config_id: 12,
+            key: 'matching.timepad_enabled',
+            action: 'override_set',
+            before: null,
+            after: { user_id: 104, email: 'tester@swipes.ru', enabled: true },
+            actor: ADMIN,
+            created_at: '2026-11-28T12:35:00Z',
+        },
+        {
+            id: 903,
+            config_id: 12,
+            key: 'matching.timepad_enabled',
+            action: 'override_set',
+            before: null,
+            after: { user_id: 230, email: 'no-timepad@swipes.ru', enabled: false },
+            actor: ADMIN,
+            created_at: '2026-11-28T12:36:00Z',
+        },
+    ],
 };
 
+/**
+ * Читает данные моков из localStorage. Если там пусто, берёт копию INITIAL_STORE.
+ * В данных, сохранённых старой версией моков, может не быть revision и history.
+ *
+ * @returns {MockStore}
+ */
 function loadStore(): MockStore {
     const saved = localStorage.getItem(STORE_KEY);
-    return saved ? JSON.parse(saved) : structuredClone(INITIAL_STORE);
+    return saved
+        ? { revision: 0, history: [], ...JSON.parse(saved) }
+        : structuredClone(INITIAL_STORE);
 }
 
 const store = loadStore();
@@ -139,6 +183,86 @@ function saveStore() {
 
 const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 
+/**
+ * Добавляет запись в историю. На бэкенде это делается в той же транзакции, что и правка.
+ *
+ * @param {Config} config - Настройка, которую изменили.
+ * @param {HistoryAction} action
+ * @param {Object|null} before - Изменённые поля до правки.
+ * @param {Object|null} after - Изменённые поля после правки.
+ */
+function addHistory(
+    config: Config,
+    action: HistoryAction,
+    before: Record<string, unknown> | null,
+    after: Record<string, unknown> | null,
+) {
+    store.history.push({
+        id: Math.max(0, ...store.history.map((entry) => entry.id)) + 1,
+        config_id: config.id,
+        key: config.key,
+        action,
+        before,
+        after,
+        actor: ADMIN,
+        created_at: now(),
+    });
+}
+
+// Поля, которые меняет PUT. Только они попадают в before и after записи update.
+const UPDATABLE_FIELDS = [
+    'value',
+    'rollout_percent',
+    'constraints',
+    'client_visible',
+    'description',
+] as const;
+
+/**
+ * Поля настройки, которые меняет PUT, в виде объекта для истории.
+ *
+ * @param {Config} config
+ * @returns {Object}
+ */
+function updatableFields(config: Config): Record<string, unknown> {
+    return Object.fromEntries(UPDATABLE_FIELDS.map((field) => [field, config[field]]));
+}
+
+/**
+ * Оставляет в before и after только поля, которые изменились.
+ *
+ * @param {Object} before
+ * @param {Object} after
+ * @returns {{before: Object, after: Object}}
+ */
+function changedFields(before: Record<string, unknown>, after: Record<string, unknown>) {
+    const changed = Object.keys(after).filter(
+        (field) => JSON.stringify(before[field]) !== JSON.stringify(after[field]),
+    );
+
+    return {
+        before: Object.fromEntries(changed.map((field) => [field, before[field]])),
+        after: Object.fromEntries(changed.map((field) => [field, after[field]])),
+    };
+}
+
+/**
+ * Исключение в виде объекта для истории.
+ *
+ * @param {Override} override
+ * @returns {Object}
+ */
+const overrideFields = ({ user_id, email, enabled }: Override) => ({ user_id, email, enabled });
+
+/**
+ * Ответ с ошибкой в формате API.
+ *
+ * @param {number} status
+ * @param {string} code
+ * @param {string} message
+ * @param {Object<string, string>} [fields] - Ошибки отдельных полей.
+ * @returns {MockResponse}
+ */
 function error(
     status: number,
     code: string,
@@ -418,6 +542,7 @@ function createConfig(_url: URL, { body }: { body: unknown }): MockResponse {
     };
 
     store.configs.push(config);
+    addHistory(config, 'create', null, updatableFields(config));
     saveStore();
 
     return { status: 201, body: config };
@@ -439,6 +564,8 @@ function updateConfig(url: URL, { body }: { body: unknown }): MockResponse {
         return versionConflict();
     }
 
+    const before = updatableFields(config);
+
     if (config.kind === 'flag' && data.rollout_percent !== undefined) {
         config.rollout_percent = data.rollout_percent;
     }
@@ -451,6 +578,9 @@ function updateConfig(url: URL, { body }: { body: unknown }): MockResponse {
     config.version += 1;
     config.updated_at = now();
     config.updated_by = ADMIN;
+
+    const changes = changedFields(before, updatableFields(config));
+    addHistory(config, 'update', changes.before, changes.after);
     saveStore();
 
     return { status: 200, body: config };
@@ -472,6 +602,7 @@ function deleteConfig(url: URL): MockResponse {
 
     store.configs = store.configs.filter((item) => item.id !== config.id);
     delete store.overrides[config.id];
+    addHistory(config, 'delete', updatableFields(config), null);
     saveStore();
 
     return { status: 204 };
@@ -534,7 +665,9 @@ function upsertOverride(url: URL, { body }: { body: unknown }): MockResponse {
     const existing = overrides.find((item) => item.user_id === user.user_id);
 
     if (existing) {
+        const before = overrideFields(existing);
         existing.enabled = data.enabled;
+        addHistory(config, 'override_set', before, overrideFields(existing));
         saveStore();
         return { status: 200, body: existing };
     }
@@ -556,6 +689,7 @@ function upsertOverride(url: URL, { body }: { body: unknown }): MockResponse {
     };
     overrides.push(override);
     config.overrides_count = overrides.length;
+    addHistory(config, 'override_set', null, overrideFields(override));
     saveStore();
 
     return { status: 200, body: override };
@@ -569,14 +703,54 @@ function deleteOverride(url: URL): MockResponse {
 
     const userId = Number(url.pathname.split('/').pop());
     const overrides = store.overrides[config.id] ?? [];
-    store.overrides[config.id] = overrides.filter((item) => item.user_id !== userId);
+    const removed = overrides.find((item) => item.user_id === userId);
+    if (!removed) {
+        return { status: 204 };
+    }
+
+    store.overrides[config.id] = overrides.filter((item) => item !== removed);
     config.overrides_count = store.overrides[config.id].length;
+    addHistory(config, 'override_delete', overrideFields(removed), null);
     saveStore();
 
     return { status: 204 };
 }
 
-// mockFetch заменяет числовые сегменты пути на {id}.
+/**
+ * GET /admin/history: от новых записей к старым, с фильтром по config_id
+ * и страницами по before_id.
+ *
+ * @param {URL} url
+ * @returns {MockResponse}
+ */
+function listHistory(url: URL): MockResponse {
+    const configId = url.searchParams.get('config_id');
+    const beforeId = url.searchParams.get('before_id');
+    const limit = Number(url.searchParams.get('limit') ?? 50);
+
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+        return validationError({ limit: 'Целое число от 1 до 100' });
+    }
+
+    const matching = store.history
+        .filter(
+            (entry) =>
+                (configId === null || entry.config_id === Number(configId)) &&
+                (beforeId === null || entry.id < Number(beforeId)),
+        )
+        .sort((a, b) => b.id - a.id);
+
+    const items = matching.slice(0, limit);
+    const hasMore = matching.length > limit;
+
+    return {
+        status: 200,
+        body: { items, next_before_id: hasMore ? items[items.length - 1].id : null },
+    };
+}
+
+// mockFetch заменяет числа в пути на {id}, поэтому запрос /admin/configs/12 попадает
+// в маршрут /admin/configs/{id}, а /configs/12/overrides/104 -- в /configs/{id}/overrides/{id}.
 export const ADMIN_MOCK_ROUTES: Record<string, MockRoute> = {
     'GET /api/v1/admin/me': adminOnly(() => ({ status: 200, body: ADMIN })),
     'GET /api/v1/admin/scopes': adminOnly(() => ({ status: 200, body: { items: SCOPES } })),
@@ -587,6 +761,7 @@ export const ADMIN_MOCK_ROUTES: Record<string, MockRoute> = {
     'DELETE /api/v1/admin/configs/{id}': adminOnly(deleteConfig),
     'POST /api/v1/admin/configs/{id}/overrides': adminOnly(upsertOverride),
     'DELETE /api/v1/admin/configs/{id}/overrides/{id}': adminOnly(deleteOverride),
+    'GET /api/v1/admin/history': adminOnly(listHistory),
 };
 
 /** Стабильный бакет мока. Бэкенд использует SHA-256, поэтому аудитория может различаться. */
