@@ -158,7 +158,6 @@ function renderEditor(
         getElement(page, '.config-details__author').textContent = next.updated_by.email;
         updated.dateTime = next.updated_at;
         updated.textContent = dateFormat.format(new Date(next.updated_at));
-        if (rollout) rollout.setPolicy(next.rollout?.policy_name ?? '');
         if (overrides) overrides.setGlobalEnabled(next.value === true);
     }
 

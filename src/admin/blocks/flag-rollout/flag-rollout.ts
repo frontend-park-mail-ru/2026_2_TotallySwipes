@@ -5,7 +5,6 @@ export function initFlagRollout(root: HTMLElement) {
     const range = getElement<HTMLInputElement>(root, '.flag-rollout__range');
     const percent = getElement<HTMLOutputElement>(root, '.flag-rollout__percent');
     const hint = getElement(root, '.flag-rollout__hint');
-    const policy = getElement(root, '.flag-rollout__policy');
 
     function sync(): void {
         percent.value = `${range.value}%`;
@@ -23,13 +22,5 @@ export function initFlagRollout(root: HTMLElement) {
     toggle.addEventListener('change', sync);
     range.addEventListener('input', sync);
 
-    return {
-        sync,
-        setPolicy(name: string) {
-            policy.textContent = name
-                ? `Регламент «${name}». Повышение процента идёт по ступеням.`
-                : '';
-            policy.hidden = !name;
-        },
-    };
+    return { sync };
 }

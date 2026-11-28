@@ -78,8 +78,7 @@
 }
 
 .flag-rollout__bounds,
-.flag-rollout__hint,
-.flag-rollout__policy {
+.flag-rollout__hint {
     margin: 0;
     color: v.$color-text-secondary;
     @include v.text-style('caption-13-regular');
