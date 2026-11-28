@@ -21,7 +21,11 @@
     color: v.$color-text-secondary;
 }
 
-.profile-location__locate {
+.profile-location__map[hidden] {
+    display: none;
+}
+
+.profile-location__locate_on-map {
     position: absolute;
     top: 12px;
     right: 12px;
@@ -78,10 +82,13 @@
 
 @media (max-width: v.$breakpoint-mobile) {
     .profile-location__locate {
-        top: 8px;
-        right: 8px;
         padding: 0 12px;
         white-space: nowrap;
+    }
+
+    .profile-location__locate_on-map {
+        top: 8px;
+        right: 8px;
     }
 
     .profile-location__locate .button__text {

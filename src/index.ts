@@ -62,6 +62,7 @@ function startApp() {
         refreshChatSummary();
     });
     let unsubscribeFromMessages: (() => void) | undefined;
+    let disposeProfileEdit: (() => void) | undefined;
 
     async function startChatSession() {
         if (!isAuthenticated()) return;
@@ -107,6 +108,11 @@ function startApp() {
 
         unsubscribeFromMessages();
         unsubscribeFromMessages = undefined;
+    }
+
+    function clearProfileEdit() {
+        disposeProfileEdit?.();
+        disposeProfileEdit = undefined;
     }
 
     onFeatureDisabled(() => {
@@ -239,7 +245,13 @@ function startApp() {
         .register('/test/result', withLayout(renderTestResultPage))
         .register('/matches', withLayout(renderMatchesPage))
         .register('/matches/:matchId/places', withLayout(renderPlaceSearchPage))
-        .register('/profile', withLayout(renderProfileEditPage))
+        .register(
+            '/profile',
+            withLayout((root) => {
+                clearProfileEdit();
+                disposeProfileEdit = renderProfileEditPage(root);
+            }),
+        )
         .register('/messages', messagesPage)
         .register('/messages/:chatId', messagesPage)
         .register(
@@ -274,6 +286,7 @@ function startApp() {
         .onChange((path) => {
             setActiveMenuLink(path);
             updateSidebarUnreadCount(chatSummary.getUnreadChatCount());
+            if (path !== '/profile') clearProfileEdit();
             if (path === '/messages' || /^\/messages\/[^/]+$/.test(path)) return;
 
             clearMessagesSubscription();

@@ -18,18 +18,6 @@ const LOAD_ERROR_MODAL = {
     buttonText: 'Повторить',
 };
 
-// При выключенном флаге новый подбор не создать, но подбор, который начал партнёр,
-// по той же ссылке откроется: бэк вернёт его, не проверяя флаг.
-const MEETUP_TEXT = 'Назначить встречу';
-const OPEN_SEARCH_TEXT = 'Открыть подбор';
-
-/**
- * @returns Текст кнопки подбора мест по текущему флагу.
- */
-function meetupText(): string {
-    return isPlaceSearchEnabled() ? MEETUP_TEXT : OPEN_SEARCH_TEXT;
-}
-
 const MORE_TEXT = 'Загрузить ещё';
 const RETRY_TEXT = 'Повторить загрузку';
 
@@ -55,7 +43,6 @@ function toMatchView(item: Match, offset: number): MatchCardData {
         matchColor: MATCH_COLORS[offset % MATCH_COLORS.length],
         isNew: item.is_new,
         canMeetup: item.can_meetup === true,
-        meetupText: meetupText(),
         partnerFinished: item.partner_finished === true,
         offset,
     };
@@ -99,20 +86,28 @@ export function renderMatchesPage(root: HTMLElement) {
 
     moreButton.addEventListener('click', loadMore);
 
-    // Флаг переключили, пока страница открыта: меняем только текст кнопок, карточки остаются.
-    const unsubscribe = subscribeToRuntimeConfig(() => {
+    const unsubscribe = subscribeToRuntimeConfig(syncMeetups);
+
+    loadMore();
+
+    function syncMeetups() {
         if (!page.isConnected) {
             unsubscribe();
             return;
         }
 
-        const text = meetupText();
-        page.querySelectorAll('.match-card__meetup-text').forEach((label) => {
-            label.textContent = text;
-        });
-    });
+        const enabled = isPlaceSearchEnabled();
+        gridElement.querySelectorAll('.match-card').forEach((card) => {
+            const menu = getElement(card, '.match-card__menu');
+            const meetup = menu.querySelector<HTMLAnchorElement>('.match-card__meetup');
+            const waiting = card.querySelector<HTMLElement>('.match-card__waiting');
 
-    loadMore();
+            if (meetup) meetup.hidden = !enabled;
+            if (waiting) waiting.hidden = !enabled;
+            menu.classList.toggle('match-card__menu_no-meetup', !enabled || meetup === null);
+        });
+    }
+
     function loadMore() {
         if (state.isLoading) return;
 
@@ -127,6 +122,7 @@ export function renderMatchesPage(root: HTMLElement) {
                     .join('');
 
                 gridElement.insertAdjacentHTML('beforeend', html);
+                syncMeetups();
                 state.offset += items.length;
                 state.nextCursor = nextCursor;
                 moreText.textContent = MORE_TEXT;

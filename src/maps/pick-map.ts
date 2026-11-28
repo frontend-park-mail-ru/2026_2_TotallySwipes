@@ -74,6 +74,8 @@ export interface PickMap {
     clearPoint(): void;
     /** Плавно переносит центр карты. */
     focus(coordinates: Coordinates, zoom?: number): void;
+    /** Удаляет карту и её обработчики. */
+    remove(): void;
 }
 
 /**
@@ -135,6 +137,10 @@ export function createPickMap(
                 animate: true,
                 duration: FOCUS_DURATION_SECONDS,
             });
+        },
+
+        remove() {
+            map.remove();
         },
     };
 }

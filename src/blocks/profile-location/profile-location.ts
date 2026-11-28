@@ -1,6 +1,8 @@
 import { ApiError, getLocation, previewLocation, saveLocation } from '../../api/api.js';
 import type { Coordinates, LocationPreview, UserLocation } from '../../api/api.types.js';
+import { isProfileMapEnabled } from '../../feature-flags.js';
 import { createPickMap, loadMaps, type PickMap, type PickMarkerIcon } from '../../maps/pick-map.js';
+import { subscribeToRuntimeConfig } from '../../runtime-config.js';
 import { getElement } from '../../utils/dom.js';
 import { setFormFieldError } from '../form-field/form-field.js';
 import profileLocationHbs from './profile-location.hbs';
@@ -29,10 +31,9 @@ const PREVIEW_ERROR =
 const SAVE_ERROR =
     'Не удалось сохранить местоположение. Проверьте соединение и попробуйте ещё раз.';
 const LOAD_ERROR = 'Не удалось загрузить местоположение. Обновите страницу.';
-const GEOLOCATION_DENIED =
-    'Нет доступа к геопозиции. Разрешите её в настройках браузера или выберите точку на карте.';
-const GEOLOCATION_FAILED = 'Не удалось определить ваше положение. Выберите точку на карте.';
-const GEOLOCATION_UNSUPPORTED = 'Браузер не умеет определять геопозицию. Выберите точку на карте.';
+const GEOLOCATION_DENIED = 'Нет доступа к геопозиции. Разрешите её в настройках браузера.';
+const GEOLOCATION_FAILED = 'Не удалось определить ваше положение.';
+const GEOLOCATION_UNSUPPORTED = 'Браузер не умеет определять геопозицию.';
 
 /**
  * Место, которое ещё не сохранено -- результат определения по выбранной точке.
@@ -101,8 +102,9 @@ function getCurrentCoordinates(): Promise<Coordinates> {
  *
  * @param root - Карточка из {@link profileLocationTemplate}.
  * @param options - Параметры блока.
+ * @returns Очистка карты и подписки при выходе из профиля.
  */
-export function initProfileLocation(root: HTMLElement, { onSaved }: ProfileLocationOptions): void {
+export function initProfileLocation(root: HTMLElement, { onSaved }: ProfileLocationOptions) {
     const mapElement = getElement(root, '.profile-location__map');
     const locateButton = getElement<HTMLButtonElement>(root, '.profile-location__locate');
     const text = getElement(root, '.profile-location__text');
@@ -115,10 +117,11 @@ export function initProfileLocation(root: HTMLElement, { onSaved }: ProfileLocat
     // Пока идёт запрос, здесь его описание для строки с местом. Новое действие начать нельзя.
     let busyText: string | null = null;
     let map: PickMap | null = null;
+    let isMapLoading = false;
 
     render();
 
-    getLocation()
+    const locationReady = getLocation()
         .then(({ location }) => {
             saved = location;
         })
@@ -127,36 +130,57 @@ export function initProfileLocation(root: HTMLElement, { onSaved }: ProfileLocat
             showError(LOAD_ERROR);
         })
         .finally(() => {
-            if (!root.isConnected) return;
-
-            render();
-            initMap();
+            if (root.isConnected) render();
         });
 
     locateButton.addEventListener('click', locate);
     okButton.addEventListener('click', confirm);
     cancelButton.addEventListener('click', cancel);
 
-    function initMap() {
-        const center = saved?.coordinates ?? DEFAULT_CENTER;
+    const unsubscribe = subscribeToRuntimeConfig(syncMap);
+    syncMap();
 
-        loadMaps()
-            .then((maps) => {
-                if (!root.isConnected) return;
+    function syncMap() {
+        const enabled = isProfileMapEnabled();
+        if (mapElement.hidden === !enabled) return;
 
-                mapElement.textContent = '';
-                map = createPickMap(maps, mapElement, {
-                    center,
-                    zoom: saved ? SAVED_ZOOM : DEFAULT_ZOOM,
-                    onPick: pick,
-                    markerIcon: MARKER_ICON,
-                });
-                restoreMarker();
-            })
-            .catch((error) => {
-                console.error('Не удалось показать карту:', error);
-                mapElement.textContent = 'Карта недоступна';
+        mapElement.hidden = !enabled;
+        locateButton.classList.toggle('profile-location__locate_on-map', enabled);
+        if (enabled) {
+            mapElement.textContent = 'Карта';
+            void initMap();
+        } else {
+            map?.remove();
+            map = null;
+        }
+    }
+
+    async function initMap() {
+        await locationReady;
+        if (!root.isConnected || mapElement.hidden || map || isMapLoading) return;
+
+        isMapLoading = true;
+        try {
+            const maps = await loadMaps();
+            if (!root.isConnected || mapElement.hidden) return;
+
+            const point = pending?.coordinates ?? saved?.coordinates;
+            mapElement.textContent = '';
+            map = createPickMap(maps, mapElement, {
+                center: point ?? DEFAULT_CENTER,
+                zoom: point ? SAVED_ZOOM : DEFAULT_ZOOM,
+                onPick: pick,
+                markerIcon: MARKER_ICON,
             });
+            if (point) map.setPoint(point);
+        } catch (error) {
+            if (!root.isConnected || mapElement.hidden) return;
+
+            console.error('Не удалось показать карту:', error);
+            mapElement.textContent = 'Карта недоступна';
+        } finally {
+            isMapLoading = false;
+        }
     }
 
     /**
@@ -176,7 +200,7 @@ export function initProfileLocation(root: HTMLElement, { onSaved }: ProfileLocat
      * @param message - Текст ошибки под картой. `null` убирает ошибку.
      */
     function showError(message: string | null) {
-        setFormFieldError(mapElement, message);
+        setFormFieldError(locateButton, message);
     }
 
     /**
@@ -310,4 +334,9 @@ export function initProfileLocation(root: HTMLElement, { onSaved }: ProfileLocat
         restoreMarker();
         render();
     }
+
+    return () => {
+        unsubscribe();
+        map?.remove();
+    };
 }

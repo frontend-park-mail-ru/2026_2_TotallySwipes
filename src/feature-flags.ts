@@ -11,3 +11,7 @@ import { getFlag } from './runtime-config.js';
 export function isPlaceSearchEnabled(): boolean {
     return getFlag('matching.timepad_enabled', true);
 }
+
+export function isProfileMapEnabled(): boolean {
+    return getFlag('frontend.map_enabled', true);
+}

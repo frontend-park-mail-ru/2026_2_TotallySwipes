@@ -126,6 +126,11 @@
     transform: rotate(-3deg);
 }
 
+.match-card__meetup[hidden],
+.match-card__waiting[hidden] {
+    display: none;
+}
+
 @media (max-width: v.$breakpoint-mobile) {
     .match-card__surface {
         width: 100%;

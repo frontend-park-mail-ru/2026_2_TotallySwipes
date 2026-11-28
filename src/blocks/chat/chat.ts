@@ -1,6 +1,8 @@
 import type { ChatCard, ChatDetails, ChatMessage } from '../../api/api.types.js';
 import type { AccentColor } from '../../colors.js';
+import { isPlaceSearchEnabled } from '../../feature-flags.js';
 import { interestColor, interestIconUrl, interestLabel } from '../../interests.js';
+import { subscribeToRuntimeConfig } from '../../runtime-config.js';
 import { getElement } from '../../utils/dom.js';
 import chatComposerHbs from '../chat-composer/chat-composer.hbs';
 import chatMessageHbs from '../chat-message/chat-message.hbs';
@@ -84,7 +86,7 @@ function chatBodyTemplate(
     });
 }
 
-function initChatHeader(header: HTMLElement) {
+function initChatHeader(header: HTMLElement, signal: AbortSignal) {
     const profileLink = getElement<HTMLAnchorElement>(header, '.chat__peer');
     const actions = getElement(header, '.chat__actions');
     const meetingLink = getElement<HTMLAnchorElement>(header, '.chat__meeting');
@@ -92,6 +94,13 @@ function initChatHeader(header: HTMLElement) {
     const initial = getElement(header, '.chat__initial');
     const nameText = getElement(header, '.chat__name-text');
     const ageText = getElement(header, '.chat__age');
+
+    function syncMeetup() {
+        meetingLink.hidden = !isPlaceSearchEnabled();
+    }
+
+    syncMeetup();
+    signal.addEventListener('abort', subscribeToRuntimeConfig(syncMeetup), { once: true });
 
     return (chat: ChatCard | undefined) => {
         header.classList.toggle('chat__header_empty', !chat);
@@ -127,8 +136,9 @@ export function initChatPanel(
     onRetry: (messageId: string) => void,
     onRetryLoad: () => void,
 ) {
+    const listeners = new AbortController();
     const header = getElement(panel, '.chat__header');
-    const updateHeader = initChatHeader(header);
+    const updateHeader = initChatHeader(header, listeners.signal);
     const body = getElement(panel, '.chat__body');
     const historyButton = getElement<HTMLButtonElement>(panel, '.chat__load-more');
     const composer = getElement(panel, '.chat__composer');
@@ -137,7 +147,6 @@ export function initChatPanel(
     let currentDetails: ChatDetails | undefined;
     let hasOlderMessages = false;
     let renderedMessageIds = new Set<string>();
-    const listeners = new AbortController();
 
     function checkVisibleRead() {
         if (!currentDetails || !panel.isConnected || document.hidden || listeners.signal.aborted)
