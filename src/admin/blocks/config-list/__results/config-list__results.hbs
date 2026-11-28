@@ -13,7 +13,7 @@
             {{#each rows}}
                 <tr class="config-list__row">
                     <th class="config-list__cell" scope="row">
-                        <code class="config-list__key">{{key}}</code>
+                        <a class="config-list__key" href="{{href}}" data-link>{{key}}</a>
                         {{#if description}}<span class="config-list__description">{{description}}</span>{{/if}}
                     </th>
                     <td class="config-list__cell">{{{typePill}}}</td>

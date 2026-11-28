@@ -1,5 +1,3 @@
-{{#each tabs}}
-    <button class="config-list__scope" type="button" data-scope="{{scope}}" aria-pressed="{{selected}}">
-        {{label}} <span class="config-list__count">{{count}}</span>
-    </button>
+{{#each options}}
+    <option value="{{scope}}"{{#if selected}} selected{{/if}}>{{label}} ({{count}})</option>
 {{/each}}

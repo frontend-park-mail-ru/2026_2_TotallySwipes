@@ -1,0 +1,273 @@
+import { ApiError } from '../../../api/api.js';
+import { showModal } from '../../../blocks/modal/modal.js';
+import type { Router } from '../../../router.js';
+import { getElement, type TypedForm } from '../../../utils/dom.js';
+import { deleteConfig, getConfig, isForbidden, updateConfig } from '../../api/admin-api.js';
+import type { Config, ConfigValue } from '../../api/admin-api.types.js';
+import { parseConfigValue } from '../config-value/config-value.js';
+import configDetailsHbs from './config-details.hbs';
+
+interface ConfigDetailsFields {
+    value: HTMLInputElement | HTMLTextAreaElement;
+    description: HTMLTextAreaElement;
+    client_visible: HTMLInputElement;
+}
+
+interface Draft {
+    value: string | boolean;
+    description: string;
+    client_visible: boolean;
+}
+
+const dateFormat = new Intl.DateTimeFormat('ru', { dateStyle: 'short', timeStyle: 'short' });
+
+export async function renderConfigDetails(
+    container: HTMLElement,
+    router: Router,
+    routeId: string,
+    redirectToLogin: (error: unknown) => boolean,
+): Promise<void> {
+    const page = document.createElement('div');
+    container.replaceChildren(page);
+    const id = Number(routeId);
+    if (!/^\d+$/.test(routeId) || !Number.isSafeInteger(id) || id < 1) {
+        page.innerHTML = configDetailsHbs({ message: 'Настройка не найдена' });
+        return;
+    }
+
+    async function load(): Promise<void> {
+        page.innerHTML = configDetailsHbs({ message: 'Загрузка настройки…' });
+        try {
+            const config = await getConfig(id);
+            if (!page.isConnected) return;
+            renderEditor(page, config, router, redirectToLogin);
+        } catch (error) {
+            if (!page.isConnected || redirectToLogin(error)) return;
+            const notFound = error instanceof ApiError && error.status === 404;
+            const forbidden = isForbidden(error);
+            let message = 'Не удалось загрузить настройку';
+            if (notFound) message = 'Настройка не найдена';
+            if (forbidden) message = 'Нет доступа';
+            page.innerHTML = configDetailsHbs({ message, retry: !notFound && !forbidden });
+            if (!notFound && !forbidden) {
+                getElement(page, '.config-details__retry').addEventListener('click', load);
+            }
+        }
+    }
+
+    await load();
+}
+
+function renderEditor(
+    page: HTMLElement,
+    initialConfig: Config,
+    router: Router,
+    redirectToLogin: (error: unknown) => boolean,
+): void {
+    let config: Config = initialConfig;
+    const { id, key, kind, value_type: valueType } = config;
+    const isFlag = kind === 'flag';
+    const isBool = valueType === 'bool';
+    const isStructured = valueType === 'array' || valueType === 'json';
+    const valueHint =
+        key === 'profile.photo_upload_policy'
+            ? 'max_file_size_mb — целое от 1 до 10. allowed_mime_types — список форматов из image/jpeg, image/png и image/webp.'
+            : '';
+    page.innerHTML = configDetailsHbs({
+        key,
+        typeLabel: isFlag ? 'Флаг' : valueType,
+        isFlag,
+        isBool,
+        isNumber: valueType === 'number',
+        isStructured,
+        valueHint,
+    });
+
+    const form = getElement<TypedForm<ConfigDetailsFields>>(page, '.config-details__form');
+    const fields = form.elements;
+    const fieldset = getElement<HTMLFieldSetElement>(form, '.config-details__fields');
+    const save = getElement<HTMLButtonElement>(form, '.config-details__save');
+    const reload = getElement<HTMLButtonElement>(form, '.config-details__reload');
+    const restore = getElement<HTMLButtonElement>(form, '.config-details__restore');
+    const remove = getElement<HTMLButtonElement>(form, '.config-details__delete');
+    const alert = getElement(form, '.config-details__error');
+    const status = getElement(form, '.config-details__status');
+    const updated = getElement<HTMLTimeElement>(page, '.config-details__updated');
+    let busy = false;
+    let conflict = false;
+    let backup: Partial<Draft> | undefined;
+    let savedDraft: Draft;
+
+    function readDraft(): Draft {
+        return {
+            value:
+                isBool && fields.value instanceof HTMLInputElement
+                    ? fields.value.checked
+                    : fields.value.value,
+            description: fields.description.value,
+            client_visible: fields.client_visible.checked,
+        };
+    }
+
+    function writeDraft(draft: Draft): void {
+        if (isBool && fields.value instanceof HTMLInputElement) {
+            fields.value.checked = draft.value === true;
+        } else {
+            fields.value.value = String(draft.value);
+        }
+        fields.description.value = draft.description;
+        fields.client_visible.checked = draft.client_visible;
+    }
+
+    function applyConfig(next: Config): void {
+        config = next;
+        let value: Draft['value'] = String(next.value);
+        if (isBool) value = next.value === true;
+        if (isStructured) value = JSON.stringify(next.value, null, 2);
+        writeDraft({
+            value,
+            description: next.description,
+            client_visible: next.client_visible,
+        });
+        savedDraft = readDraft();
+        getElement(page, '.config-details__version').textContent = `Версия ${next.version}`;
+        getElement(page, '.config-details__author').textContent = next.updated_by.email;
+        updated.dateTime = next.updated_at;
+        updated.textContent = dateFormat.format(new Date(next.updated_at));
+        if (isFlag)
+            getElement(page, '.config-details__rollout').textContent =
+                `Раскатка: ${next.rollout_percent ?? 0}%`;
+    }
+
+    function setMessage(element: HTMLElement, message: string): void {
+        element.textContent = message;
+        element.hidden = !message;
+    }
+
+    function syncActions(): void {
+        fieldset.disabled = busy;
+        save.disabled = busy || conflict;
+        remove.disabled = busy || conflict;
+        reload.disabled = busy;
+        reload.hidden = !conflict;
+        restore.disabled = busy || conflict;
+        restore.hidden = !backup;
+    }
+
+    async function run(action: () => Promise<void>, fallback: string): Promise<void> {
+        busy = true;
+        syncActions();
+        setMessage(alert, '');
+        setMessage(status, '');
+        try {
+            await action();
+        } catch (error) {
+            if (!page.isConnected || redirectToLogin(error)) return;
+            let message = fallback;
+            if (error instanceof ApiError && error.status < 500) {
+                message = Object.values(error.fields ?? {}).join(' ') || error.message;
+                if (error.code === 'VERSION_CONFLICT') {
+                    conflict = true;
+                    message =
+                        'Настройку уже изменили. Загрузите свежую версию. Черновик можно будет вернуть.';
+                }
+            }
+            setMessage(alert, message);
+        } finally {
+            busy = false;
+            syncActions();
+        }
+    }
+
+    form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (busy || conflict) return;
+        const draft = readDraft();
+        let value: ConfigValue = config.value;
+        try {
+            if (draft.value !== savedDraft.value) {
+                value =
+                    typeof draft.value === 'boolean'
+                        ? draft.value
+                        : parseConfigValue(draft.value, valueType);
+            }
+        } catch {
+            setMessage(status, '');
+            setMessage(alert, `Введите корректное значение типа ${valueType}.`);
+            fields.value.focus();
+            return;
+        }
+
+        void run(async () => {
+            const next = await updateConfig(id, {
+                value,
+                client_visible: draft.client_visible,
+                description:
+                    draft.description === savedDraft.description
+                        ? config.description
+                        : draft.description,
+                version: config.version,
+            });
+            if (!page.isConnected) return;
+            backup = undefined;
+            applyConfig(next);
+            setMessage(
+                status,
+                next.client_visible
+                    ? 'Настройка сохранена. Открытый продукт получит её при обновлении настроек.'
+                    : 'Настройка сохранена. Видимость на продуктовом фронте выключена.',
+            );
+        }, 'Не удалось сохранить настройку. Попробуйте ещё раз.');
+    });
+
+    reload.addEventListener('click', () => {
+        if (busy) return;
+        const draft = readDraft();
+        void run(async () => {
+            const next = await getConfig(id);
+            if (!page.isConnected) return;
+            const changes = { ...backup };
+            if (!isFlag && draft.value !== savedDraft.value) changes.value = draft.value;
+            if (draft.description !== savedDraft.description)
+                changes.description = draft.description;
+            if (draft.client_visible !== savedDraft.client_visible) {
+                changes.client_visible = draft.client_visible;
+            }
+            backup = Object.keys(changes).length ? changes : undefined;
+            applyConfig(next);
+            conflict = false;
+            setMessage(status, `Загружена версия ${next.version}.`);
+        }, 'Не удалось загрузить свежую версию. Попробуйте ещё раз.');
+    });
+
+    restore.addEventListener('click', () => {
+        if (!backup || busy || conflict) return;
+        const firstField = Object.keys(backup)[0] as keyof Draft;
+        writeDraft({ ...readDraft(), ...backup });
+        backup = undefined;
+        syncActions();
+        setMessage(status, 'Черновик восстановлен. Проверьте поля перед сохранением.');
+        fields[firstField].focus();
+    });
+
+    remove.addEventListener('click', () => {
+        if (busy || conflict) return;
+        showModal({
+            title: 'Удалить настройку?',
+            text: `Настройка ${key} исчезнет из списка и продуктового конфига.`,
+            buttonText: 'Удалить',
+            cancelText: 'Отмена',
+            onClose: (decision) => {
+                if (decision !== 'confirm' || !page.isConnected) return;
+                void run(async () => {
+                    await deleteConfig(id, config.version);
+                    if (page.isConnected) router.go('/admin/configs', { replace: true });
+                }, 'Не удалось удалить настройку. Попробуйте ещё раз.');
+            },
+        });
+    });
+
+    applyConfig(config);
+    if (document.activeElement === document.body)
+        getElement(page, '.config-details__title').focus();
+}

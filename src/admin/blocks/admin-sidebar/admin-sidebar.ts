@@ -5,7 +5,7 @@ export function adminSidebarTemplate(email: string): string {
     const menu = menuTemplate(
         [
             {
-                href: '/admin/',
+                href: '/admin/configs',
                 text: 'Настройки',
                 icon: '<span class="admin-sidebar__icon" aria-hidden="true"></span>',
             },

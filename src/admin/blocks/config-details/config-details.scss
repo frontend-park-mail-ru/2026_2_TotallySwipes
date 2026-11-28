@@ -1,0 +1,93 @@
+@use '../../../variables' as v;
+
+.config-details {
+    display: grid;
+    justify-items: start;
+    gap: 16px;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.config-details__back {
+    color: v.$color-text-secondary;
+    text-decoration: underline;
+}
+
+.config-details__title {
+    margin: 0;
+    overflow-wrap: anywhere;
+    @include v.text-style('heading-30-extrabold');
+}
+
+.config-details__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    margin: 8px 0 0;
+    overflow-wrap: anywhere;
+    color: v.$color-text-secondary;
+    @include v.text-style('caption-13-regular');
+}
+
+.config-details__form {
+    width: 100%;
+    max-width: 640px;
+    border: 1px solid v.$color-border-default;
+}
+
+.config-details__fields {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.config-details__json {
+    font-family: ui-monospace, monospace;
+}
+
+.config-details__description {
+    min-height: 80px;
+}
+
+.config-details__checkbox,
+.config-details__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.config-details__actions {
+    flex-wrap: wrap;
+}
+
+.config-details__error,
+.config-details__status {
+    margin: 0;
+    @include v.text-style('caption-13-regular');
+}
+
+.config-details__error,
+.config-details__delete {
+    color: v.$color-error-default;
+}
+
+.config-details__status {
+    color: v.$color-text-secondary;
+}
+
+.config-details__delete {
+    margin-inline-start: auto;
+}
+
+.config-details__reload[hidden],
+.config-details__restore[hidden] {
+    display: none;
+}
+
+@media (max-width: v.$breakpoint-mobile) {
+    .config-details__form {
+        padding: 16px;
+    }
+}

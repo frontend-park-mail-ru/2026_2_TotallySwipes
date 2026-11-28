@@ -24,40 +24,9 @@
 }
 
 .config-list__scopes {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-}
-
-.config-list__scope {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 36px;
-    padding: 0 14px;
-    border: 1px solid v.$color-border-strong;
-    border-radius: 99px;
-    background: v.$color-surface;
-    color: v.$color-text-primary;
-    font: inherit;
-    font-size: 14px;
-    font-weight: 500;
-    cursor: pointer;
-}
-
-.config-list__scope:hover {
-    border-color: v.$color-border-hover;
-}
-
-.config-list__scope[aria-pressed='true'] {
-    border-color: v.$color-primary;
-    background: v.$color-primary;
-    color: v.$color-on-primary;
-}
-
-.config-list__count {
-    @include v.text-style('caption-13-regular');
-    opacity: 0.8;
+    width: auto;
+    max-width: 100%;
+    height: 44px;
 }
 
 .config-list__search {
@@ -111,6 +80,9 @@
 
 .config-list__key {
     font-weight: 600;
+    color: v.$color-text-primary;
+    text-decoration: underline;
+    text-underline-offset: 3px;
 }
 
 .config-list__value,

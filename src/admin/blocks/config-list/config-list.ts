@@ -1,12 +1,21 @@
 import { pillTemplate } from '../../../blocks/pill/pill.js';
 import type { AccentColor } from '../../../colors.js';
-import { getAllElements, getElement } from '../../../utils/dom.js';
+import { getElement } from '../../../utils/dom.js';
 import type { Config } from '../../api/admin-api.types.js';
 import resultsHbs from './__results/config-list__results.hbs';
 import scopesHbs from './__scopes/config-list__scopes.hbs';
 import configListHbs from './config-list.hbs';
 
 const dateFormat = new Intl.DateTimeFormat('ru', { dateStyle: 'short', timeStyle: 'short' });
+const FILTERS_KEY = 'admin-config-list-filters';
+
+function loadFilters(): URLSearchParams {
+    try {
+        return new URLSearchParams(sessionStorage.getItem(FILTERS_KEY) ?? '');
+    } catch {
+        return new URLSearchParams();
+    }
+}
 
 function listPill(text: string, color: AccentColor | 'muted'): string {
     return pillTemplate({
@@ -30,6 +39,7 @@ function configRow(item: Config) {
 
     return {
         key: item.key,
+        href: `/admin/configs/${item.id}`,
         description: item.description,
         typePill: isFlag ? listPill('флаг', 'lilac') : listPill(item.value_type, 'sky'),
         value: isFlag ? '' : JSON.stringify(item.value),
@@ -52,19 +62,33 @@ export function initConfigList(
 
     const searchForm = getElement<HTMLFormElement>(root, '.config-list__search');
     const search = getElement<HTMLInputElement>(searchForm, '.config-list__query');
-    const scopeGroup = getElement(root, '.config-list__scopes');
+    const scopeSelect = getElement<HTMLSelectElement>(root, '.config-list__scopes');
     const results = getElement(root, '.config-list__results');
     const create = getElement<HTMLButtonElement>(root, '.config-list__create');
+    const filters = loadFilters();
     let items: readonly Config[] = [];
-    let query = '';
-    let selectedScope = '';
+    let query = filters.get('q') ?? '';
+    let selectedScope = filters.get('scope') ?? '';
+    search.value = query;
+
+    function saveFilters(): void {
+        try {
+            sessionStorage.setItem(
+                FILTERS_KEY,
+                new URLSearchParams({ q: query, scope: selectedScope }).toString(),
+            );
+        } catch {
+            return;
+        }
+    }
 
     function renderResults(): void {
+        const normalizedQuery = query.toLowerCase();
         const rows = items
             .filter(
                 (item) =>
                     (!selectedScope || item.scope === selectedScope) &&
-                    item.key.toLowerCase().includes(query),
+                    item.key.toLowerCase().includes(normalizedQuery),
             )
             .map(configRow);
 
@@ -76,25 +100,21 @@ export function initConfigList(
 
     searchForm.addEventListener('submit', (event) => {
         event.preventDefault();
-        query = search.value.trim().toLowerCase();
+        query = search.value.trim();
+        saveFilters();
         renderResults();
     });
 
     search.addEventListener('input', () => {
         if (search.value !== '' || query === '') return;
         query = '';
+        saveFilters();
         renderResults();
     });
 
-    scopeGroup.addEventListener('click', (event) => {
-        if (!(event.target instanceof Element)) return;
-        const tab = event.target.closest<HTMLButtonElement>('.config-list__scope');
-        if (!tab) return;
-
-        selectedScope = tab.dataset.scope ?? '';
-        for (const button of getAllElements<HTMLButtonElement>(scopeGroup, '.config-list__scope')) {
-            button.setAttribute('aria-pressed', String(button === tab));
-        }
+    scopeSelect.addEventListener('change', () => {
+        selectedScope = scopeSelect.value;
+        saveFilters();
         renderResults();
     });
 
@@ -108,19 +128,19 @@ export function initConfigList(
         }
         if (!counts.has(selectedScope)) selectedScope = '';
 
-        const tabs = Array.from(counts, ([scope, count]) => ({
+        const options = Array.from(counts, ([scope, count]) => ({
             scope,
             label: scope,
             count,
             selected: scope === selectedScope,
         }));
-        tabs.unshift({
+        options.unshift({
             scope: '',
-            label: 'Все',
+            label: 'Все скоупы',
             count: items.length,
             selected: selectedScope === '',
         });
-        scopeGroup.innerHTML = scopesHbs({ tabs });
+        scopeSelect.innerHTML = scopesHbs({ options });
         renderResults();
     };
 }

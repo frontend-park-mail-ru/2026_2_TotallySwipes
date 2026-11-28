@@ -5,7 +5,7 @@ import adminLayoutHbs from './admin-layout.hbs';
 
 export function renderAdminLayout(root: HTMLElement, email: string): void {
     root.innerHTML = adminLayoutHbs({ sidebar: adminSidebarTemplate(email) });
-    setActiveMenuLink('/admin/');
+    setActiveMenuLink('/admin/configs');
     getElement(root, '.admin-sidebar__menu .menu__link_active').setAttribute(
         'aria-current',
         'page',

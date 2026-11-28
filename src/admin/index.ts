@@ -1,9 +1,12 @@
 import { ApiError } from '../api/api.js';
 import { emptyStateTemplate } from '../blocks/empty-state/empty-state.js';
+import { Router } from '../router.js';
 import { getElement } from '../utils/dom.js';
 import { createConfig, getAdminMe, isForbidden, listConfigs, listScopes } from './api/admin-api.js';
+import type { Config } from './api/admin-api.types.js';
 import { renderAdminLayout } from './blocks/admin-layout/admin-layout.js';
 import { initConfigCreate } from './blocks/config-create/config-create.js';
+import { renderConfigDetails } from './blocks/config-details/config-details.js';
 import { initConfigList } from './blocks/config-list/config-list.js';
 
 const root = getElement(document, '#root');
@@ -14,45 +17,88 @@ function redirectToLogin(error: unknown): boolean {
     return true;
 }
 
-function renderLoadError(error: unknown): void {
+function renderLoadError(page: HTMLElement, error: unknown, retry: () => void): void {
     const forbidden = isForbidden(error);
-    root.innerHTML = emptyStateTemplate({
+    page.innerHTML = emptyStateTemplate({
         image: '/icons/mascot-error.svg',
         title: forbidden ? 'Нет доступа' : 'Не удалось загрузить настройки',
         text: forbidden ? 'Админка доступна пользователям с правами администратора.' : '',
         actions: forbidden
-            ? [{ text: 'В приложение', view: 'primary', href: '/' }]
+            ? [{ text: 'В приложение', view: 'primary', action: 'product' }]
             : [{ text: 'Повторить', view: 'primary', action: 'retry' }],
     });
 
-    root.querySelector('[data-action="retry"]')?.addEventListener('click', startAdmin);
+    if (forbidden) {
+        getElement(page, '[data-action="product"]').addEventListener('click', () =>
+            location.assign('/'),
+        );
+    } else {
+        getElement(page, '[data-action="retry"]').addEventListener('click', retry);
+    }
 }
 
 async function startAdmin(): Promise<void> {
     root.textContent = 'Загрузка настроек…';
     try {
         const admin = await getAdminMe();
-        const [scopeInfo, items] = await Promise.all([listScopes(), listConfigs()]);
-        const scopes = scopeInfo.map(({ scope }) => scope);
-
         renderAdminLayout(root, admin.email);
         const main = getElement(root, '.admin-layout__main');
         const dialogs = getElement(root, '.admin-layout__dialogs');
-        const openCreate = initConfigCreate(dialogs, scopes, async (draft) => {
+        const router = new Router(main);
+        const list = document.createElement('div');
+        let setConfigItems: ((items: readonly Config[]) => void) | undefined;
+
+        async function renderList(container: HTMLElement): Promise<void> {
+            const page = document.createElement('div');
+            page.textContent = 'Загрузка настроек…';
+            container.replaceChildren(page);
             try {
-                const created = await createConfig(draft);
-                items.push(created);
-                items.sort((a, b) => a.key.localeCompare(b.key));
+                const [items, scopeInfo] = await Promise.all([
+                    listConfigs(),
+                    setConfigItems ? [] : listScopes(),
+                ]);
+                if (!page.isConnected) return;
+                if (!setConfigItems) {
+                    const scopes = scopeInfo.map(({ scope }) => scope);
+                    const openCreate = initConfigCreate(
+                        dialogs,
+                        scopes,
+                        async (draft) => {
+                            try {
+                                return await createConfig(draft);
+                            } catch (error) {
+                                redirectToLogin(error);
+                                throw error;
+                            }
+                        },
+                        (created) => {
+                            if (list.isConnected) router.go(`/admin/configs/${created.id}`);
+                        },
+                    );
+                    setConfigItems = initConfigList(list, scopes, openCreate);
+                }
                 setConfigItems(items);
+                page.replaceWith(list);
             } catch (error) {
-                redirectToLogin(error);
-                throw error;
+                if (page.isConnected && !redirectToLogin(error)) {
+                    renderLoadError(page, error, () => void renderList(container));
+                }
             }
-        });
-        const setConfigItems = initConfigList(main, scopes, openCreate);
-        setConfigItems(items);
+        }
+
+        router
+            .register('/admin/', renderList)
+            .register('/admin/configs', renderList)
+            .register('/admin/configs/:configId', (container, router, { configId }) => {
+                void renderConfigDetails(container, router, configId, redirectToLogin);
+            })
+            .register('*', () => router.go('/admin/configs', { replace: true }))
+            .beforeEach((path) =>
+                /^\/admin\/configs(?:\/[^/]+)?\/$/.test(path) ? path.slice(0, -1) : null,
+            )
+            .start();
     } catch (error) {
-        if (!redirectToLogin(error)) renderLoadError(error);
+        if (!redirectToLogin(error)) renderLoadError(root, error, startAdmin);
     }
 }
 

@@ -1,6 +1,13 @@
 import { ApiError } from '../../../api/api.js';
 import { getElement, type TypedForm } from '../../../utils/dom.js';
-import type { ConfigCreate, ConfigValue, Scope, ValueType } from '../../api/admin-api.types.js';
+import type {
+    Config,
+    ConfigCreate,
+    ConfigValue,
+    Scope,
+    ValueType,
+} from '../../api/admin-api.types.js';
+import { parseConfigValue } from '../config-value/config-value.js';
 import configCreateHbs from './config-create.hbs';
 
 interface ConfigCreateFields {
@@ -13,33 +20,11 @@ interface ConfigCreateFields {
     client_visible: HTMLInputElement;
 }
 
-function parseValue(raw: string, type: ValueType): ConfigValue {
-    if (type === 'string') return raw;
-
-    const value: unknown = JSON.parse(raw);
-    switch (type) {
-        case 'bool':
-            if (typeof value === 'boolean') return value;
-            break;
-        case 'number':
-            if (typeof value === 'number' && Number.isFinite(value)) return value;
-            break;
-        case 'array':
-            if (Array.isArray(value)) return value;
-            break;
-        case 'json':
-            if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-                return value as Record<string, unknown>;
-            }
-            break;
-    }
-    throw new Error('Значение не соответствует типу');
-}
-
 export function initConfigCreate(
     root: HTMLElement,
     scopes: readonly Scope[],
-    onCreate: (draft: ConfigCreate) => Promise<void>,
+    onCreate: (draft: ConfigCreate) => Promise<Config>,
+    onCreated: (created: Config) => void,
 ): (scope: string) => void {
     root.innerHTML = configCreateHbs({ scopes });
 
@@ -83,7 +68,7 @@ export function initConfigCreate(
         const valueType = fields.value_type.value as ValueType;
         let value: ConfigValue;
         try {
-            value = parseValue(fields.value.value, valueType);
+            value = parseConfigValue(fields.value.value, valueType);
         } catch {
             showError(`Введите значение типа ${valueType}.`);
             fields.value.focus();
@@ -95,7 +80,7 @@ export function initConfigCreate(
         submit.disabled = true;
         cancel.disabled = true;
         try {
-            await onCreate({
+            const created = await onCreate({
                 name: fields.name.value,
                 scope,
                 kind,
@@ -106,6 +91,7 @@ export function initConfigCreate(
                 description: fields.description.value.trim(),
             });
             dialog.close();
+            onCreated(created);
         } catch (error) {
             if (error instanceof ApiError) {
                 showError(Object.values(error.fields ?? {}).join(' ') || error.message);

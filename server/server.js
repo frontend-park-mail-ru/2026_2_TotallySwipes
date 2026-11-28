@@ -12,6 +12,10 @@ const app = express();
 
 app.use(express.static(DIST));
 
+app.get(['/admin/configs', '/admin/configs/:configId'], (req, res) => {
+    res.sendFile(path.join(DIST, 'admin', 'index.html'));
+});
+
 app.use((req, res) => {
     res.sendFile(path.join(DIST, 'index.html'));
 });

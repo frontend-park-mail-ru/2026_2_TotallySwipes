@@ -32,26 +32,32 @@ function handlebarsPlugin() {
     };
 }
 
-function redirectAdminEntry(server) {
+function serveAdminEntry(server) {
     server.middlewares.use((req, res, next) => {
         const url = req.url ?? '';
         const location = url.replace(/^\/admin(?=\?|$)/, '/admin/');
 
-        if (location === url) {
-            next();
+        if (location !== url) {
+            res.writeHead(308, { Location: location }).end();
             return;
         }
 
-        res.writeHead(308, { Location: location }).end();
+        if (
+            (req.method === 'GET' || req.method === 'HEAD') &&
+            /^\/admin\/configs(?:\/[^/?]+)?\/?(?:\?|$)/.test(url)
+        ) {
+            req.url = '/admin/index.html';
+        }
+        next();
     });
 }
 
 export default defineConfig({
     plugins: [
         {
-            name: 'admin-entry-redirect',
-            configureServer: redirectAdminEntry,
-            configurePreviewServer: redirectAdminEntry,
+            name: 'admin-entry',
+            configureServer: serveAdminEntry,
+            configurePreviewServer: serveAdminEntry,
         },
         handlebarsPlugin(),
         babel(babelConfig),

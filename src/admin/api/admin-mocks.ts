@@ -181,7 +181,7 @@ function loadStore(): MockStore {
         : structuredClone(INITIAL_STORE);
 }
 
-const store = loadStore();
+let store = loadStore();
 
 /**
  * Сохраняет данные моков и повышает revision, как бэкенд при любой правке.
@@ -301,7 +301,9 @@ const forbidden = () => error(403, 'FORBIDDEN', 'Нет доступа к адм
  */
 function adminOnly(handler: MockHandler): MockRoute {
     return function (url, request) {
-        return isForbidden() ? forbidden() : handler(url, request);
+        if (isForbidden()) return forbidden();
+        store = loadStore();
+        return handler(url, request);
     };
 }
 
