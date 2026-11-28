@@ -39,7 +39,7 @@ export interface NumberConstraints {
     integer?: boolean;
 }
 
-/** [extra] Раскатка по регламенту. */
+/** Раскатка по регламенту. */
 export interface RolloutState {
     /** ID регламента. */
     policy_id: number;
@@ -77,9 +77,9 @@ export interface Config {
     rollout_percent: number | null;
     /** Ограничения для числа. null -- ограничений нет. */
     constraints: NumberConstraints | null;
-    /** [extra] ID привязанного регламента раскатки. null -- регламента нет. */
+    /** ID привязанного регламента раскатки. null -- регламента нет. */
     rollout_policy_id: number | null;
-    /** [extra] Состояние раскатки по регламенту. null -- регламент не привязан. */
+    /** Состояние раскатки по регламенту. null -- регламент не привязан. */
     rollout: RolloutState | null;
     /** Попадает ли настройка в продуктовый GET /api/v1/config. */
     client_visible: boolean;
@@ -146,7 +146,7 @@ export interface ConfigCreate {
     rollout_percent?: number | null;
     /** Ограничения для числа. */
     constraints?: NumberConstraints | null;
-    /** [extra] ID регламента раскатки, только у флага. */
+    /** ID регламента раскатки, только у флага. */
     rollout_policy_id?: number | null;
     /** Отдавать ли настройку в продуктовый GET /api/v1/config. По умолчанию false. */
     client_visible?: boolean;
@@ -162,7 +162,7 @@ export interface ConfigUpdate {
     rollout_percent?: number | null;
     /** Ограничения для числа. */
     constraints?: NumberConstraints | null;
-    /** [extra] ID регламента раскатки, только у флага. */
+    /** ID регламента раскатки, только у флага. */
     rollout_policy_id?: number | null;
     /** Отдавать ли настройку в продуктовый GET /api/v1/config. */
     client_visible: boolean;
@@ -198,7 +198,7 @@ export interface HistoryEntry {
     key: string | null;
     /** Что сделали. */
     action: HistoryAction;
-    /** [extra] Для action = revert -- ID записи, значение из которой вернули. */
+    /** Для action = revert -- ID записи, значение из которой вернули. */
     reverted_from?: number | null;
     /** Изменённые поля до правки. null для create. */
     before: Record<string, unknown> | null;
@@ -260,6 +260,26 @@ export interface EvaluateResult {
      * Продукт применяет её в течение минуты.
      */
     source: 'saved_configuration';
+}
+
+/** Тело POST и PUT /admin/rollout-policies: регламент раскатки. */
+export interface RolloutPolicyInput {
+    /** Название, 1--100 символов. */
+    name: string;
+    /** Проценты ступеней: 2--20 чисел от 1 до 100, строго по возрастанию, последняя -- 100. */
+    stages: number[];
+    /** Минимальная пауза между ступенями в секундах, от 0. */
+    min_interval_seconds: number;
+    /** true -- следующую ступень включает админ кнопкой, false -- система сама после паузы. */
+    requires_approval: boolean;
+}
+
+/** Регламент раскатки. */
+export interface RolloutPolicy extends RolloutPolicyInput {
+    /** ID регламента. Его указывают в rollout_policy_id у флага. */
+    id: number;
+    /** Сколько флагов привязано к регламенту. Пока не 0, удалить регламент нельзя. */
+    flags_count: number;
 }
 
 /** Фильтры списка. Если поле не задано, фильтр не применяется. */
