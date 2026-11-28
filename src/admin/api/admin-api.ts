@@ -11,8 +11,6 @@ import type {
     HistoryPage,
     Override,
     OverrideUpsert,
-    RolloutPolicy,
-    RolloutPolicyInput,
     ItemsResponse,
     ScopeInfo,
     UserRef,
@@ -190,96 +188,6 @@ export function evaluateFlag(configId: number, userId: string): Promise<Evaluate
 }
 
 /**
- * Возвращает регламенты раскатки.
- *
- * @returns {Promise<RolloutPolicy[]>}
- * @throws {ApiError}
- */
-export async function listRolloutPolicies(): Promise<RolloutPolicy[]> {
-    const { items } = await request<ItemsResponse<RolloutPolicy>>(`${ADMIN}/rollout-policies`);
-    return items;
-}
-
-/**
- * Создаёт регламент раскатки.
- *
- * @param {RolloutPolicyInput} data
- * @returns {Promise<RolloutPolicy>}
- * @throws {ApiError} 400 VALIDATION_ERROR с ошибками в fields, например у stages.
- */
-export function createRolloutPolicy(data: RolloutPolicyInput): Promise<RolloutPolicy> {
-    return request<RolloutPolicy>(`${ADMIN}/rollout-policies`, { method: 'POST', body: data });
-}
-
-/**
- * Изменяет регламент. Привязанные флаги остаются на текущем проценте,
- * а следующая ступень берётся уже из нового списка.
- *
- * @param {number} policyId
- * @param {RolloutPolicyInput} data
- * @returns {Promise<RolloutPolicy>}
- * @throws {ApiError} 400 VALIDATION_ERROR, 404 NOT_FOUND.
- */
-export function updateRolloutPolicy(
-    policyId: number,
-    data: RolloutPolicyInput,
-): Promise<RolloutPolicy> {
-    return request<RolloutPolicy>(`${ADMIN}/rollout-policies/${policyId}`, {
-        method: 'PUT',
-        body: data,
-    });
-}
-
-/**
- * Удаляет регламент. Регламент, к которому привязаны флаги, удалить нельзя.
- *
- * @param {number} policyId
- * @returns {Promise<null>} У ответа 204 тела нет.
- * @throws {ApiError} 404 NOT_FOUND, 409 POLICY_IN_USE.
- */
-export function deleteRolloutPolicy(policyId: number): Promise<null> {
-    return request<null>(`${ADMIN}/rollout-policies/${policyId}`, { method: 'DELETE' });
-}
-
-/**
- * Переводит флаг на следующую ступень регламента. Доступно, когда у rollout
- * ready_for_approval = true: с прошлой смены ступени прошла пауза из регламента.
- *
- * @param {number} configId - ID флага.
- * @param {number} version - Версия из последнего GET.
- * @returns {Promise<Config>} Флаг с новым процентом и новой версией.
- * @throws {ApiError} 400 STAGE_TOO_EARLY, NO_ROLLOUT_POLICY или ROLLOUT_FINISHED,
- * 404 NOT_FOUND, 409 VERSION_CONFLICT.
- */
-export function advanceRollout(configId: number, version: number): Promise<Config> {
-    return request<Config>(`${ADMIN}/configs/${configId}/rollout/advance`, {
-        method: 'POST',
-        body: { version },
-    });
-}
-
-/**
- * Аварийный откат раскатки до меньшей ступени регламента или до 0. Ждать паузу не нужно.
- *
- * @param {number} configId - ID флага.
- * @param {number} percent - 0 или ступень регламента ниже текущего процента.
- * @param {number} version - Версия из последнего GET.
- * @returns {Promise<Config>} Флаг с новым процентом и новой версией.
- * @throws {ApiError} 400 NO_ROLLOUT_POLICY или VALIDATION_ERROR с ошибкой в fields.percent,
- * 404 NOT_FOUND, 409 VERSION_CONFLICT.
- */
-export function rollbackRollout(
-    configId: number,
-    percent: number,
-    version: number,
-): Promise<Config> {
-    return request<Config>(`${ADMIN}/configs/${configId}/rollout/rollback`, {
-        method: 'POST',
-        body: { percent, version },
-    });
-}
-
-/**
  * Возвращает администраторов.
  *
  * @returns {Promise<Admin[]>}
@@ -317,13 +225,12 @@ export function removeAdmin(userId: number): Promise<null> {
 /**
  * Возвращает значение из записи истории: поля из её before записываются как новое значение.
  * Это обычная правка: те же проверки, версия растёт, в истории появляется запись revert.
- * Откатить можно только записи update и rollout_advance.
+ * Откатить можно только записи update.
  *
  * @param {number} historyId - ID записи истории.
  * @param {number} version - Текущая версия настройки из последнего GET.
  * @returns {Promise<Config>} Настройка после отката.
- * @throws {ApiError} 400 VALIDATION_ERROR или ROLLOUT_POLICY_VIOLATION, 404 NOT_FOUND,
- * 409 VERSION_CONFLICT.
+ * @throws {ApiError} 400 VALIDATION_ERROR, 404 NOT_FOUND, 409 VERSION_CONFLICT.
  */
 export function revertHistory(historyId: number, version: number): Promise<Config> {
     return request<Config>(`${ADMIN}/history/${historyId}/revert`, {

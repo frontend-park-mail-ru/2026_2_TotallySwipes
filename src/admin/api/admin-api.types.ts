@@ -51,24 +51,6 @@ export interface NumberConstraints {
     integer?: boolean;
 }
 
-/** Раскатка по регламенту. */
-export interface RolloutState {
-    /** ID регламента. */
-    policy_id: number;
-    /** Название регламента. */
-    policy_name: string;
-    /** Проценты ступеней по порядку, например [1, 10, 25, 50, 100]. */
-    stages: number[];
-    /** Индекс текущей ступени в stages. null -- раскатка ещё не начиналась. */
-    stage_index: number | null;
-    /** Процент следующей ступени. null -- уже 100%. */
-    next_percent: number | null;
-    /** Время, после которого можно подтвердить следующую ступень. */
-    next_available_at: string | null;
-    /** Пауза прошла, следующую ступень можно подтверждать. */
-    ready_for_approval: boolean;
-}
-
 /** Строка списка настроек. */
 export interface Config {
     /** ID записи. По нему открывается карточка. */
@@ -89,10 +71,6 @@ export interface Config {
     rollout_percent: number | null;
     /** Ограничения для числа. null -- ограничений нет. */
     constraints: NumberConstraints | null;
-    /** ID привязанного регламента раскатки. null -- регламента нет. */
-    rollout_policy_id: number | null;
-    /** Состояние раскатки по регламенту. null -- регламент не привязан. */
-    rollout: RolloutState | null;
     /** Попадает ли настройка в продуктовый GET /api/v1/config. */
     client_visible: boolean;
     /** Описание для админов, до 1000 символов. */
@@ -158,8 +136,6 @@ export interface ConfigCreate {
     rollout_percent?: number | null;
     /** Ограничения для числа. */
     constraints?: NumberConstraints | null;
-    /** ID регламента раскатки, только у флага. */
-    rollout_policy_id?: number | null;
     /** Отдавать ли настройку в продуктовый GET /api/v1/config. По умолчанию false. */
     client_visible?: boolean;
     /** Описание для админов, до 1000 символов. По умолчанию пустая строка. */
@@ -174,12 +150,6 @@ export interface ConfigUpdate {
     rollout_percent?: number | null;
     /** Ограничения для числа. */
     constraints?: NumberConstraints | null;
-    /**
-     * ID регламента раскатки, только у флага. При привязке процент округляется вниз
-     * до ближайшей ступени или до 0. Пока регламент привязан, поднять процент через PUT нельзя:
-     * только через rollout/advance.
-     */
-    rollout_policy_id?: number | null;
     /** Отдавать ли настройку в продуктовый GET /api/v1/config. */
     client_visible: boolean;
     /** Описание для админов, до 1000 символов. */
@@ -197,12 +167,7 @@ export type HistoryAction =
     | 'override_set'
     | 'override_delete'
     | 'admin_add'
-    | 'admin_remove'
-    | 'rollout_advance'
-    | 'rollout_rollback'
-    | 'policy_create'
-    | 'policy_update'
-    | 'policy_delete';
+    | 'admin_remove';
 
 /** Одна запись истории: кто, когда и что изменил. */
 export interface HistoryEntry {
@@ -276,26 +241,6 @@ export interface EvaluateResult {
      * Продукт применяет её в течение минуты.
      */
     source: 'saved_configuration';
-}
-
-/** Тело POST и PUT /admin/rollout-policies: регламент раскатки. */
-export interface RolloutPolicyInput {
-    /** Название, 1--100 символов. */
-    name: string;
-    /** Проценты ступеней: 2--20 чисел от 1 до 100, строго по возрастанию, последняя -- 100. */
-    stages: number[];
-    /** Минимальная пауза между ступенями в секундах, от 0. */
-    min_interval_seconds: number;
-    /** true -- переход на следующую ступень только по подтверждению админа. */
-    requires_approval: boolean;
-}
-
-/** Регламент раскатки. */
-export interface RolloutPolicy extends RolloutPolicyInput {
-    /** ID регламента. Его указывают в rollout_policy_id у флага. */
-    id: number;
-    /** Сколько флагов привязано к регламенту. Пока не 0, удалить регламент нельзя. */
-    flags_count: number;
 }
 
 /** Фильтры списка. Если поле не задано, фильтр не применяется. */
