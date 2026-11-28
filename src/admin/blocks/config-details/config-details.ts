@@ -17,6 +17,8 @@ import type {
 } from '../../api/admin-api.types.js';
 import configHistoryHbs from '../config-history/config-history.hbs';
 import { initConfigHistory } from '../config-history/config-history.js';
+import flagEvaluationHbs from '../flag-evaluation/flag-evaluation.hbs';
+import { initFlagEvaluation } from '../flag-evaluation/flag-evaluation.js';
 import { parseConfigValue } from '../config-value/config-value.js';
 import flagOverridesHbs from '../flag-overrides/flag-overrides.hbs';
 import { initFlagOverrides } from '../flag-overrides/flag-overrides.js';
@@ -102,6 +104,7 @@ function renderEditor(
         valueHint,
         flagRollout: isFlag ? flagRolloutHbs() : '',
         flagOverrides: isFlag ? flagOverridesHbs() : '',
+        flagEvaluation: isFlag ? flagEvaluationHbs() : '',
         configHistory: configHistoryHbs(),
     });
 
@@ -120,6 +123,12 @@ function renderEditor(
     let backup: Partial<Draft> | undefined;
     let savedDraft: Draft;
     const rollout = isFlag ? initFlagRollout(getElement(form, '.flag-rollout')) : null;
+    const evaluation = isFlag
+        ? initFlagEvaluation(getElement(page, '.flag-evaluation'), {
+              configId: id,
+              redirectToLogin,
+          })
+        : null;
     const history = initConfigHistory(getElement(page, '.config-history'), {
         configId: id,
         redirectToLogin,
@@ -132,6 +141,7 @@ function renderEditor(
               onRefresh(next) {
                   if (next.version !== config.version) showConflict();
                   void history.reload();
+                  evaluation?.refresh();
               },
           })
         : null;
@@ -180,6 +190,7 @@ function renderEditor(
         updated.textContent = dateFormat.format(new Date(next.updated_at));
         if (overrides) overrides.setGlobalEnabled(next.value === true);
         void history.reload();
+        evaluation?.refresh();
     }
 
     function setMessage(element: HTMLElement, message: string): void {

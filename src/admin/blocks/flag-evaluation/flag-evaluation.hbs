@@ -1,0 +1,13 @@
+<section class="card flag-evaluation config-details__evaluation" aria-labelledby="flag-evaluation-title">
+    <h2 class="card__title" id="flag-evaluation-title">Проверить для пользователя</h2>
+    <form class="flag-evaluation__form" novalidate>
+        <label class="form-field flag-evaluation__field">
+            <span class="form-field__label">ID пользователя</span>
+            <input class="form-field__input flag-evaluation__input" name="user_id" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="Например, 311" aria-describedby="flag-evaluation-hint flag-evaluation-error">
+        </label>
+        <button class="button button_view_outline flag-evaluation__submit" type="submit">Проверить</button>
+    </form>
+    <p class="flag-evaluation__hint" id="flag-evaluation-hint">По сохранённой версии флага, продукт применяет её в течение минуты. Проверка ничего не меняет.</p>
+    <p class="flag-evaluation__error" id="flag-evaluation-error" role="alert" hidden></p>
+    <div class="flag-evaluation__result" aria-live="polite"></div>
+</section>
