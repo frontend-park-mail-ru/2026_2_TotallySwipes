@@ -113,6 +113,8 @@ export interface RegisterFormProps {
      * где не хватает данных.
      */
     resume?: boolean;
+    /** Вызывается после создания нового аккаунта и получения сессионных cookie. */
+    onAccountCreated?: () => void;
     /** Вызывается после успешной регистрации. */
     onRegister?: () => void;
 }
@@ -289,6 +291,8 @@ export function initRegisterForm(root: HTMLElement, props: RegisterFormProps = {
 
             isSubmitting = false;
 
+            if (!root.isConnected) return;
+
             if (!isDone) {
                 setActionsDisabled(form, false);
                 return;
@@ -299,6 +303,7 @@ export function initRegisterForm(root: HTMLElement, props: RegisterFormProps = {
                 return;
             }
 
+            if (index === 0) props.onAccountCreated?.();
             showStep(index + 1);
         });
 

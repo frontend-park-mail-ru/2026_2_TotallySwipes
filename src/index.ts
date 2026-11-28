@@ -236,6 +236,7 @@ function startApp() {
         .register('/register', (root) =>
             renderRegisterPage(root, {
                 resume: isAuthenticated(),
+                onAccountCreated: startRuntimeConfig,
                 onRegister: handleRegister,
             }),
         )
@@ -286,6 +287,7 @@ function startApp() {
         .onChange((path) => {
             setActiveMenuLink(path);
             updateSidebarUnreadCount(chatSummary.getUnreadChatCount());
+            if (path !== ONBOARDING_PATH && !isAuthenticated()) stopRuntimeConfig();
             if (path !== '/profile') clearProfileEdit();
             if (path === '/messages' || /^\/messages\/[^/]+$/.test(path)) return;
 

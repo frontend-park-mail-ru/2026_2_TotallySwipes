@@ -1,5 +1,5 @@
 import { getConfigValue, subscribeToRuntimeConfig } from '../runtime-config.js';
-import { PHOTO_TYPES } from '../validation.js';
+import { PHOTO_TYPES, resolvePhotoLimit } from '../validation.js';
 
 const POLICY_KEY = 'profile.photo_upload_policy';
 const MAX_FILE_SIZE_MB_LIMIT = 10;
@@ -58,6 +58,26 @@ export function getPhotoPolicy(): PhotoPolicy {
  */
 export function getPhotoAccept(): string {
     return getPhotoPolicy().allowed_mime_types.join(',');
+}
+
+export function getPhotoLimit(): number {
+    return resolvePhotoLimit(getConfigValue('profile.max_photos'));
+}
+
+export function bindPhotoLimit(root: HTMLElement, onChange: () => void): void {
+    let limit = getPhotoLimit();
+    const unsubscribe = subscribeToRuntimeConfig(() => {
+        if (!root.isConnected) {
+            unsubscribe();
+            return;
+        }
+
+        const next = getPhotoLimit();
+        if (next !== limit) {
+            limit = next;
+            onChange();
+        }
+    });
 }
 
 /**

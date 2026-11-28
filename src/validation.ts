@@ -31,7 +31,17 @@ const SEARCH_AGE_MIN = 18;
 const SEARCH_AGE_MAX = 100;
 
 const PHOTO_MIN_COUNT = 1;
-export const PHOTO_MAX_COUNT = 6;
+const DEFAULT_PHOTO_LIMIT = 6;
+const MAX_PHOTO_LIMIT = 20;
+
+export function resolvePhotoLimit(value: unknown): number {
+    return typeof value === 'number' &&
+        Number.isInteger(value) &&
+        value >= PHOTO_MIN_COUNT &&
+        value <= MAX_PHOTO_LIMIT
+        ? value
+        : DEFAULT_PHOTO_LIMIT;
+}
 
 /**
  * Допустимые форматы фото: MIME-тип и название для сообщения об ошибке.
@@ -355,15 +365,16 @@ export function validatePhotoFile(file: File, policy: PhotoPolicy): string | nul
  * Валидирует количество фото.
  *
  * @param count - Количество фото.
+ * @param limit - Верхняя граница при добавлении новых фото.
  * @returns Текст ошибки или `null`, если ошибки нет.
  */
-export function validatePhotoCount(count: number): string | null {
+export function validatePhotoCount(count: number, limit?: number): string | null {
     if (count < PHOTO_MIN_COUNT) {
         return 'Добавьте хотя бы одно фото.';
     }
 
-    if (count > PHOTO_MAX_COUNT) {
-        return `Можно добавить не больше ${PHOTO_MAX_COUNT} фото.`;
+    if (limit !== undefined && count > limit) {
+        return `Можно добавить не больше ${limit} фото.`;
     }
 
     return null;

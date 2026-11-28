@@ -26,7 +26,8 @@ import {
     markMockChatSeen,
     summarizeMockChats,
 } from './chat-mocks.js';
-import { ADMIN_MOCK_ROUTES, clientConfigBody } from '../admin/api/admin-mocks.js';
+import { ADMIN_MOCK_ROUTES, clientConfigBody, mockConfigValue } from '../admin/api/admin-mocks.js';
+import { resolvePhotoLimit } from '../validation.js';
 
 /** Ответ мока. mockFetch превращает его в настоящий Response. */
 export interface MockResponse {
@@ -106,7 +107,6 @@ export function checkAccess(pathname: string): MockResponse | null {
     return unauthorized();
 }
 
-const MAX_PHOTOS = 6;
 const PROFILE_KEY = 'mock-profile';
 
 // Необязательные поля анкеты. Анкета из localStorage, сохранённая до их появления, их не содержит.
@@ -609,10 +609,12 @@ const PLACE_SEARCH_SCENARIOS: Record<number, PlaceSearchScenario> = {
 };
 
 const DEFAULT_PARTNER_LIKED_IDS = [1, 3, 6, 9];
+const DEFAULT_TIMEPAD_EVENTS_LIMIT = 10;
 
 interface MockPlaceSearch {
     city: string;
     created_at: number;
+    event_ids?: number[];
     liked_event_ids: number[] | null;
     finished_at: number | null;
 }
@@ -655,6 +657,18 @@ function activePlaceSearch(matchId: number): MockPlaceSearch | null {
     return search;
 }
 
+function placeSearchEvents(matchId: number, savedEventIds?: number[]) {
+    const ids = savedEventIds ?? PLACE_SEARCH_SCENARIOS[matchId]?.eventIds;
+    return ids ? PLACE_EVENTS.filter((event) => ids.includes(event.id)) : PLACE_EVENTS;
+}
+
+function getMockTimepadEventsLimit(): number {
+    const value = mockConfigValue('matching.timepad_events_limit');
+    return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 30
+        ? value
+        : DEFAULT_TIMEPAD_EVENTS_LIMIT;
+}
+
 /**
  * Собирает ответ SearchState. Статус и совпадения считаются на лету, партнёр голосует сам.
  *
@@ -665,9 +679,7 @@ function activePlaceSearch(matchId: number): MockPlaceSearch | null {
 function placeSearchState(matchId: number, search: MockPlaceSearch) {
     const scenario = PLACE_SEARCH_SCENARIOS[matchId] ?? {};
     const partnerLikedIds = scenario.partnerLikedIds ?? DEFAULT_PARTNER_LIKED_IDS;
-    const events = scenario.eventIds
-        ? PLACE_EVENTS.filter((event) => scenario.eventIds?.includes(event.id))
-        : PLACE_EVENTS;
+    const events = placeSearchEvents(matchId, search.event_ids);
 
     const liked = search.liked_event_ids;
     const finished = liked !== null;
@@ -992,6 +1004,9 @@ export const MOCK_ROUTES: Record<string, MockRoute> = {
         const search: MockPlaceSearch = {
             city,
             created_at: Date.now(),
+            event_ids: placeSearchEvents(matchId)
+                .slice(0, getMockTimepadEventsLimit())
+                .map(({ id }) => id),
             liked_event_ids: null,
             finished_at: null,
         };
@@ -1122,9 +1137,10 @@ export const MOCK_ROUTES: Record<string, MockRoute> = {
     },
     'POST /api/v1/profile/me/photos': (url, { body }) => {
         const { photos } = mockProfile;
+        const limit = resolvePhotoLimit(mockConfigValue('profile.max_photos'));
 
-        if (photos.length >= MAX_PHOTOS) {
-            return error(409, 'PHOTO_LIMIT', 'Можно загрузить не больше 6 фотографий');
+        if (photos.length >= limit) {
+            return error(409, 'PHOTO_LIMIT', `Можно загрузить не больше ${limit} фото`);
         }
 
         const id = Math.max(0, ...photos.map((photo) => photo.id)) + 1;

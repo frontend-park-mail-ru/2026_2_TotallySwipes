@@ -100,6 +100,24 @@ const INITIAL_STORE: MockStore = {
             updated_by: ADMIN,
         },
         {
+            id: 13,
+            scope: 'profile',
+            name: 'max_photos',
+            key: 'profile.max_photos',
+            kind: 'config',
+            value_type: 'number',
+            value: 6,
+            rollout_percent: null,
+            constraints: { min: 1, max: 20, integer: true },
+            client_visible: true,
+            description: 'Максимальное количество фото в анкете',
+            version: 1,
+            overrides_count: 0,
+            created_at: '2026-11-28T10:40:00Z',
+            updated_at: '2026-11-28T10:40:00Z',
+            updated_by: ADMIN,
+        },
+        {
             id: 14,
             scope: 'profile',
             name: 'photo_upload_policy',
@@ -132,6 +150,24 @@ const INITIAL_STORE: MockStore = {
             constraints: null,
             client_visible: true,
             description: 'Интерактивная карта в редактировании профиля',
+            version: 1,
+            overrides_count: 0,
+            created_at: '2026-11-28T10:40:00Z',
+            updated_at: '2026-11-28T10:40:00Z',
+            updated_by: ADMIN,
+        },
+        {
+            id: 16,
+            scope: 'matching',
+            name: 'timepad_events_limit',
+            key: 'matching.timepad_events_limit',
+            kind: 'config',
+            value_type: 'number',
+            value: 10,
+            rollout_percent: null,
+            constraints: { min: 1, max: 30, integer: true },
+            client_visible: false,
+            description: 'Максимальное количество событий в новом подборе',
             version: 1,
             overrides_count: 0,
             created_at: '2026-11-28T10:40:00Z',
@@ -207,6 +243,10 @@ function loadStore(): MockStore {
               ...JSON.parse(saved),
           }
         : structuredClone(INITIAL_STORE);
+}
+
+export function mockConfigValue(key: string): ConfigValue | undefined {
+    return loadStore().configs.find((item) => item.kind === 'config' && item.key === key)?.value;
 }
 
 let store = loadStore();

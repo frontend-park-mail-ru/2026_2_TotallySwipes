@@ -1,11 +1,15 @@
 import type { Photo } from '../../api/api.types.js';
 import { PHOTO_PLACEHOLDER, icons } from '../../icons.js';
-import { PhotoQueue, REPLACE_AT_LIMIT_MESSAGE } from '../../photos/photo-queue.js';
+import { PhotoQueue, replaceAtLimitMessage } from '../../photos/photo-queue.js';
 import { initPhotoDrag } from '../../photos/photo-drag.js';
 import { initPhotoSwipe } from '../../photos/photo-swipe.js';
 import { getElement } from '../../utils/dom.js';
-import { PHOTO_MAX_COUNT } from '../../validation.js';
-import { bindPhotoAccept, getPhotoAccept } from '../../photos/photo-policy.js';
+import {
+    bindPhotoAccept,
+    bindPhotoLimit,
+    getPhotoAccept,
+    getPhotoLimit,
+} from '../../photos/photo-policy.js';
 import { setFormFieldError } from '../form-field/form-field.js';
 import galleryHbs from './gallery.hbs';
 import profilePhotosHbs from './profile-photos.hbs';
@@ -57,6 +61,7 @@ export function initProfilePhotos(
     // Индекс нужен, когда выбранное фото исчезло -- выбирается соседнее.
     let selectedId: number | null = null;
     let selectedIndex = 0;
+    bindPhotoLimit(root, render);
 
     queue.subscribe({
         onChange() {
@@ -88,8 +93,9 @@ export function initProfilePhotos(
         } else if (event.target.closest('.profile-photos__thumb_empty')) {
             fileInput.click();
         } else if (event.target.closest('.profile-photos__replace')) {
-            if (queue.photos.length >= PHOTO_MAX_COUNT) {
-                setFormFieldError(fileInput, REPLACE_AT_LIMIT_MESSAGE);
+            const limit = getPhotoLimit();
+            if (queue.photos.length >= limit) {
+                setFormFieldError(fileInput, replaceAtLimitMessage(limit));
             } else {
                 replaceInput.click();
             }
@@ -177,7 +183,8 @@ export function initProfilePhotos(
             foundIndex === -1 ? Math.min(selectedIndex, Math.max(list.length - 1, 0)) : foundIndex;
         selectedId = list[selectedIndex]?.id ?? null;
 
-        const slots = Array.from({ length: PHOTO_MAX_COUNT }, (_, index) => {
+        const limit = getPhotoLimit();
+        const slots = Array.from({ length: Math.max(list.length, limit) }, (_, index) => {
             const photo = list[index];
 
             return photo
@@ -194,6 +201,6 @@ export function initProfilePhotos(
             slots,
             plusIcon: icons.plus,
         });
-        count.textContent = `${list.length} из ${PHOTO_MAX_COUNT}`;
+        count.textContent = `${list.length} из ${limit}`;
     }
 }

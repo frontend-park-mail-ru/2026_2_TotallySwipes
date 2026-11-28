@@ -1,6 +1,11 @@
 import { setFormFieldError, validateFormFields } from '../form-field/form-field.js';
-import { PHOTO_MAX_COUNT, validatePhotoCount } from '../../validation.js';
-import { bindPhotoAccept, getPhotoAccept } from '../../photos/photo-policy.js';
+import { validatePhotoCount } from '../../validation.js';
+import {
+    bindPhotoAccept,
+    bindPhotoLimit,
+    getPhotoAccept,
+    getPhotoLimit,
+} from '../../photos/photo-policy.js';
 import type { Photo } from '../../api/api.types.js';
 import { icons } from '../../icons.js';
 import { getElement } from '../../utils/dom.js';
@@ -20,10 +25,10 @@ type PhotosData = RegisterData & Required<Pick<RegisterData, 'photoQueue'>>;
  *
  * @param photos - Фото по порядку, первое главное.
  * @param locked - Идёт сохранение: удалять, добавлять и переставлять фото нельзя.
- * @returns HTML-строка сетки из PHOTO_MAX_COUNT слотов.
+ * @returns HTML-строка сетки фото со свободными слотами до текущего лимита.
  */
 function gridTemplate(photos: readonly Photo[], locked: boolean): string {
-    const slots = Array.from({ length: PHOTO_MAX_COUNT }, (_, index) => {
+    const slots = Array.from({ length: Math.max(photos.length, getPhotoLimit()) }, (_, index) => {
         const photo = photos[index];
 
         return photo ? { index, id: photo.id, url: photo.url, main: index === 0 } : { index };
@@ -67,17 +72,21 @@ export const photosStep: RegisterStepLogic = {
         const fileInput = getElement<HTMLInputElement>(form, '.register-photos__file');
         bindPhotoAccept([fileInput]);
 
+        function renderGrid() {
+            if (!form.isConnected) return;
+
+            getElement(form, '.register-photos__grid').outerHTML = gridTemplate(
+                queue.photos,
+                queue.isSaving,
+            );
+        }
+
+        bindPhotoLimit(form, renderGrid);
+
         // Вернулись на шаг во время сохранения: слушатель заменяется на эту форму,
         // и очередь перерисует сетку, когда действия завершатся.
         queue.subscribe({
-            onChange() {
-                if (form.isConnected) {
-                    getElement(form, '.register-photos__grid').outerHTML = gridTemplate(
-                        queue.photos,
-                        queue.isSaving,
-                    );
-                }
-            },
+            onChange: renderGrid,
             onError(message) {
                 setFormFieldError(fileInput, message);
             },

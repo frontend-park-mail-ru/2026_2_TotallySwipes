@@ -1,6 +1,6 @@
 import { ticketTemplate, type TicketData } from '../ticket/ticket';
 import { PHOTO_PLACE_PLACEHOLDER } from '../../icons';
-import { formatEventDate } from '../../utils/format';
+import { formatEventDate, pluralize } from '../../utils/format';
 import placeSearchHbs from './place-search.hbs';
 import placeSearchMatchesHbs from './__matches/place-search__matches.hbs';
 import { emptyStateTemplate, type EmptyStateData } from '../empty-state/empty-state';
@@ -51,20 +51,18 @@ const ACTIONS: RoundButtonData[] = [
     { type: 'like', size: 'l', icon: '/icons/heart_filled.svg', label: 'Нравится' },
 ];
 
-export const WAITING_STATE: EmptyStateData = {
+const WAITING_STATE: Omit<EmptyStateData, 'text'> = {
     image: '/icons/ticket-waiting.svg',
     title: 'Ждём партнёра',
-    text: 'Вы оценили все 10 мест. Когда партнёр закончит, покажем места, которые понравились вам обоим.',
     actions: [{ text: 'К симпатиям', view: 'primary', href: '/matches' }],
     size: 'l',
     sticker: true,
     mix: 'place-search__empty',
 };
 
-export const NO_MATCHES_STATE: EmptyStateData = {
+const NO_MATCHES_STATE: Omit<EmptyStateData, 'text'> = {
     image: '/icons/ticket-sad.svg',
     title: 'Ни одно место не совпало',
-    text: 'Из 10 мест у вас не нашлось общего. Можно договориться в переписке.',
     actions: [
         { text: 'Написать', view: 'primary', icon: '/icons/chat.svg', disabled: true },
         { text: 'К симпатиям', view: 'outline', href: '/matches' },
@@ -196,6 +194,7 @@ export function renderPlaceSearchPage(root: HTMLElement, router: Router, params:
         const search = state.search;
         if (!search) return;
 
+        const total = search.events.length;
         const isVoting = search.status === 'voting';
         votingElement.hidden = !isVoting;
         screenElement.innerHTML = '';
@@ -213,17 +212,26 @@ export function renderPlaceSearchPage(root: HTMLElement, router: Router, params:
                 updateLayers(stackElement);
                 updateProgress();
 
-                if (state.decisions.length === search.events.length) {
+                if (state.decisions.length === total) {
                     submitResults();
                 }
                 break;
             }
-            case 'waiting_partner':
-                screenElement.innerHTML = emptyStateTemplate(WAITING_STATE);
+            case 'waiting_partner': {
+                const places = pluralize(total, 'место', 'места', 'мест');
+                screenElement.innerHTML = emptyStateTemplate({
+                    ...WAITING_STATE,
+                    text: `Вы оценили ${total} ${places}. Когда партнёр закончит, покажем места, которые понравились вам обоим.`,
+                });
                 break;
+            }
             case 'completed':
                 if (search.matches.length === 0) {
-                    screenElement.innerHTML = emptyStateTemplate(NO_MATCHES_STATE);
+                    const places = pluralize(total, 'места', 'мест', 'мест');
+                    screenElement.innerHTML = emptyStateTemplate({
+                        ...NO_MATCHES_STATE,
+                        text: `Из ${total} ${places} у вас не нашлось общего. Можно договориться в переписке.`,
+                    });
                     break;
                 }
 

@@ -23,6 +23,7 @@ const MARKER_ICON: PickMarkerIcon = {
 const GEOLOCATION_OPTIONS: PositionOptions = { timeout: 10000 };
 
 const NOT_SET_TEXT = 'Местоположение не задано';
+const LOCATING_TEXT = 'Ждём геопозицию от браузера…';
 const PREVIEW_TEXT = 'Определяем местоположение...';
 const SAVING_TEXT = 'Сохраняем местоположение...';
 
@@ -31,9 +32,14 @@ const PREVIEW_ERROR =
 const SAVE_ERROR =
     'Не удалось сохранить местоположение. Проверьте соединение и попробуйте ещё раз.';
 const LOAD_ERROR = 'Не удалось загрузить местоположение. Обновите страницу.';
-const GEOLOCATION_DENIED = 'Нет доступа к геопозиции. Разрешите её в настройках браузера.';
 const GEOLOCATION_FAILED = 'Не удалось определить ваше положение.';
 const GEOLOCATION_UNSUPPORTED = 'Браузер не умеет определять геопозицию.';
+const GEOLOCATION_INSECURE = 'Геолокация доступна на защищённой странице. Откройте сайт по HTTPS.';
+const GEOLOCATION_ERRORS: Partial<Record<number, string>> = {
+    1: 'Нет доступа к геопозиции. Проверьте разрешения сайта в браузере.',
+    2: 'Браузер не смог получить геопозицию устройства.',
+    3: 'Браузер не успел определить геопозицию. Попробуйте ещё раз.',
+};
 
 /**
  * Место, которое ещё не сохранено -- результат определения по выбранной точке.
@@ -232,12 +238,17 @@ export function initProfileLocation(root: HTMLElement, { onSaved }: ProfileLocat
     async function locate() {
         if (busyText !== null) return;
 
+        if (!window.isSecureContext) {
+            showError(GEOLOCATION_INSECURE);
+            return;
+        }
+
         if (!navigator.geolocation) {
             showError(GEOLOCATION_UNSUPPORTED);
             return;
         }
 
-        busyText = PREVIEW_TEXT;
+        busyText = LOCATING_TEXT;
         pending = null;
         showError(null);
         render();
@@ -246,16 +257,18 @@ export function initProfileLocation(root: HTMLElement, { onSaved }: ProfileLocat
             const coordinates = await getCurrentCoordinates();
             if (!root.isConnected) return;
 
+            busyText = PREVIEW_TEXT;
             map?.focus(coordinates, LOCATED_ZOOM);
             await requestPreview(coordinates);
         } catch (error) {
             if (!root.isConnected) return;
 
-            const denied =
-                error instanceof GeolocationPositionError && error.code === error.PERMISSION_DENIED;
+            const code = (error as Partial<GeolocationPositionError> | null | undefined)?.code;
+            const message = code === undefined ? undefined : GEOLOCATION_ERRORS[code];
 
             busyText = null;
-            showError(denied ? GEOLOCATION_DENIED : GEOLOCATION_FAILED);
+            restoreMarker();
+            showError(message ?? GEOLOCATION_FAILED);
             render();
         }
     }
