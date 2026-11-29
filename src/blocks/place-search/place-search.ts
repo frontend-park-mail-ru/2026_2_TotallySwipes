@@ -81,9 +81,9 @@ const ERROR_MODAL = {
 
 const NO_CITY_MODAL = {
     image: '/icons/mascot-error.svg',
-    title: 'Не указан город',
-    text: 'Похоже, что у вас не указан город, поэтому подбор событий недоступен. Пожалуйста, укажите его в профиле',
-    buttonText: 'К совпадениям',
+    title: 'Где вы сейчас?',
+    text: 'Чтобы подобрать места для встречи, нам нужно знать, в каком городе вы сейчас находитесь. Укажите его в профиле, в разделе «Геолокация».',
+    buttonText: 'Указать город',
 };
 
 const EXPIRED_MODAL = {
@@ -266,7 +266,7 @@ export function renderPlaceSearchPage(root: HTMLElement, router: Router, params:
                 showModal({
                     ...NO_CITY_MODAL,
                     onClose: () => {
-                        router.go('/matches', { replace: true });
+                        router.go('/profile', { replace: true });
                     },
                 });
                 return;
