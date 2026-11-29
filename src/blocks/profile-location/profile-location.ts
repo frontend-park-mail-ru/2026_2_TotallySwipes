@@ -1,9 +1,21 @@
-import { ApiError, getLocation, previewLocation, saveLocation } from '../../api/api.js';
-import type { Coordinates, LocationPreview, UserLocation } from '../../api/api.types.js';
+import {
+    ApiError,
+    CITY_SEARCH_AVAILABLE,
+    getLocation,
+    previewLocation,
+    saveLocation,
+} from '../../api/api.js';
+import type {
+    CitySuggestion,
+    Coordinates,
+    LocationPreview,
+    UserLocation,
+} from '../../api/api.types.js';
 import { isProfileMapEnabled } from '../../feature-flags.js';
 import { createPickMap, loadMaps, type PickMap, type PickMarkerIcon } from '../../maps/pick-map.js';
 import { subscribeToRuntimeConfig } from '../../runtime-config.js';
 import { getElement } from '../../utils/dom.js';
+import { citySearchTemplate, initCitySearch } from '../city-search/city-search.js';
 import { setFormFieldError } from '../form-field/form-field.js';
 import profileLocationHbs from './profile-location.hbs';
 
@@ -11,6 +23,7 @@ const DEFAULT_CENTER: Coordinates = { latitude: 55.7558, longitude: 37.6173 };
 const DEFAULT_ZOOM = 10;
 const SAVED_ZOOM = 12;
 const LOCATED_ZOOM = 13;
+const CITY_ZOOM = 11;
 
 // Булавка 30x33: остриё в 15 пикселях от левого края и в 31,5 от верхнего.
 const MARKER_ICON: PickMarkerIcon = {
@@ -50,13 +63,14 @@ interface PendingLocation {
 }
 
 /**
- * Рендерит блок "Геолокация": карточку с картой, определением места и его подтверждением.
+ * Рендерит блок "Геолокация": карточку с поиском города, картой, определением места
+ * и его подтверждением. Поиск города показывается, только если он доступен.
  * Начинает работать после {@link initProfileLocation}.
  *
  * @returns HTML-строка карточки.
  */
 export function profileLocationTemplate(): string {
-    return profileLocationHbs();
+    return profileLocationHbs({ citySearch: CITY_SEARCH_AVAILABLE ? citySearchTemplate() : '' });
 }
 
 /**
@@ -102,8 +116,8 @@ function getCurrentCoordinates(): Promise<Coordinates> {
 
 /**
  * Включает блок "Геолокация". Место меняется в два шага:
- * по выбранной на карте точке (или по геопозиции устройства) определяются город и район,
- * которые сохраняются только после подтверждения. Если карта не загрузилась, остаётся
+ * по выбранной на карте точке (по геопозиции устройства или по центру найденного города)
+ * определяются город и район, которые сохраняются только после подтверждения. Если карта не загрузилась, остаётся
  * определение по геопозиции.
  *
  * @param root - Карточка из {@link profileLocationTemplate}.
@@ -117,6 +131,9 @@ export function initProfileLocation(root: HTMLElement, { onSaved }: ProfileLocat
     const confirmBox = getElement(root, '.profile-location__confirm');
     const okButton = getElement<HTMLButtonElement>(root, '.profile-location__ok');
     const cancelButton = getElement<HTMLButtonElement>(root, '.profile-location__cancel');
+    const citySearch = CITY_SEARCH_AVAILABLE
+        ? initCitySearch(getElement(root, '.city-search'), { onSelect: chooseCity })
+        : null;
 
     let saved: UserLocation | null = null;
     let pending: PendingLocation | null = null;
@@ -200,6 +217,7 @@ export function initProfileLocation(root: HTMLElement, { onSaved }: ProfileLocat
         locateButton.disabled = busyText !== null;
         okButton.disabled = busyText !== null;
         cancelButton.disabled = busyText !== null;
+        citySearch?.setDisabled(busyText !== null);
     }
 
     /**
@@ -228,8 +246,22 @@ export function initProfileLocation(root: HTMLElement, { onSaved }: ProfileLocat
     function pick(coordinates: Coordinates) {
         if (busyText !== null) return;
 
+        citySearch?.clear();
         busyText = PREVIEW_TEXT;
         requestPreview(coordinates);
+    }
+
+    /**
+     * Переносит карту к найденному городу и начинает определение места по его центру.
+     *
+     * @param city - Город из подсказок.
+     */
+    function chooseCity(city: CitySuggestion) {
+        if (busyText !== null) return;
+
+        map?.focus(city.coordinates, CITY_ZOOM);
+        busyText = PREVIEW_TEXT;
+        requestPreview(city.coordinates);
     }
 
     /**
@@ -248,6 +280,7 @@ export function initProfileLocation(root: HTMLElement, { onSaved }: ProfileLocat
             return;
         }
 
+        citySearch?.clear();
         busyText = LOCATING_TEXT;
         pending = null;
         showError(null);
@@ -343,6 +376,7 @@ export function initProfileLocation(root: HTMLElement, { onSaved }: ProfileLocat
         if (busyText !== null) return;
 
         pending = null;
+        citySearch?.clear();
         showError(null);
         restoreMarker();
         render();
