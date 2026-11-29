@@ -4,6 +4,7 @@
     position: relative;
     z-index: 3;
     align-self: center;
+    flex-shrink: 0;
     margin-left: auto;
 }
 
@@ -108,6 +109,7 @@
     .matches__filter-title {
         margin: 0;
         @include v.text-style('heading-30-extrabold');
+        font-size: clamp(27px, 8.34vw, 30px);
     }
 
     .matches__filter-close {
@@ -115,6 +117,11 @@
     }
 
     .matches__filter-actions {
-        flex-wrap: wrap;
+        flex-direction: column-reverse;
+    }
+
+    .matches__filter-actions .button {
+        flex: none;
+        justify-content: center;
     }
 }
