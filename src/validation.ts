@@ -336,7 +336,7 @@ export function validateSearchAge(from: string, to: string): string | null {
     }
 
     if (max < min) {
-        return 'Возраст "от" не может быть больше возраста "до".';
+        return 'Возраст «от» не может быть больше возраста «до»';
     }
 
     return null;
@@ -362,7 +362,7 @@ export function validateOptionalSearchAge(from: string, to: string): string | nu
     }
 
     if (values.length === 2 && Number(values[1]) < Number(values[0])) {
-        return 'Возраст "от" не может быть больше возраста "до".';
+        return 'Возраст «от» не может быть больше возраста «до»';
     }
 
     return null;
