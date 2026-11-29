@@ -382,6 +382,26 @@ export interface LocationPreview {
     district: string | null;
 }
 
+/**
+ * Город из подсказок поиска по названию.
+ */
+export interface CitySuggestion {
+    /** Название города, например "Казань". */
+    name: string;
+    /** Регион, например "Республика Татарстан". null у городов федерального значения. */
+    region: string | null;
+    /** Центр города: по нему карта переносится к городу и определяется место. */
+    coordinates: Coordinates;
+}
+
+/**
+ * Ответ поиска городов.
+ */
+export interface CitySearchResponse {
+    /** Подходящие города, самые вероятные первыми. Пустой, если ничего не нашлось. */
+    cities: CitySuggestion[];
+}
+
 export type EventSearchStatus = 'voting' | 'waiting_partner' | 'completed' | 'cancelled';
 
 export interface Categories {

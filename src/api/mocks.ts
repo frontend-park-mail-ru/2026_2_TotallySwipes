@@ -1,6 +1,7 @@
 import type {
     Attitude,
     ChatCard,
+    CitySuggestion,
     Credentials,
     DatingGoal,
     Coordinates,
@@ -856,7 +857,7 @@ function matchedProfile(url: URL): MockResponse {
 
 interface MockLocationPreview {
     city: string;
-    district: string;
+    district: string | null;
     coordinates: Coordinates;
 }
 
@@ -867,10 +868,132 @@ const locationPreviews = new Map<string, MockLocationPreview>();
 const isInRange = (value: unknown, min: number, max: number): value is number =>
     typeof value === 'number' && value >= min && value <= max;
 
+const MOCK_CITIES: CitySuggestion[] = [
+    {
+        name: 'Москва',
+        region: null,
+        coordinates: { latitude: 55.7558, longitude: 37.6173 },
+    },
+    {
+        name: 'Санкт-Петербург',
+        region: null,
+        coordinates: { latitude: 59.9386, longitude: 30.3141 },
+    },
+    {
+        name: 'Новосибирск',
+        region: 'Новосибирская область',
+        coordinates: { latitude: 55.0302, longitude: 82.9204 },
+    },
+    {
+        name: 'Новороссийск',
+        region: 'Краснодарский край',
+        coordinates: { latitude: 44.7235, longitude: 37.7686 },
+    },
+    {
+        name: 'Екатеринбург',
+        region: 'Свердловская область',
+        coordinates: { latitude: 56.8389, longitude: 60.6057 },
+    },
+    {
+        name: 'Казань',
+        region: 'Республика Татарстан',
+        coordinates: { latitude: 55.7963, longitude: 49.1088 },
+    },
+    {
+        name: 'Нижний Новгород',
+        region: 'Нижегородская область',
+        coordinates: { latitude: 56.3269, longitude: 44.0059 },
+    },
+    {
+        name: 'Нижний Тагил',
+        region: 'Свердловская область',
+        coordinates: { latitude: 57.9101, longitude: 59.9813 },
+    },
+    {
+        name: 'Ростов-на-Дону',
+        region: 'Ростовская область',
+        coordinates: { latitude: 47.2357, longitude: 39.7015 },
+    },
+    {
+        name: 'Краснодар',
+        region: 'Краснодарский край',
+        coordinates: { latitude: 45.0355, longitude: 38.9753 },
+    },
+    {
+        name: 'Красноярск',
+        region: 'Красноярский край',
+        coordinates: { latitude: 56.0153, longitude: 92.8932 },
+    },
+    {
+        name: 'Калининград',
+        region: 'Калининградская область',
+        coordinates: { latitude: 54.7104, longitude: 20.4522 },
+    },
+    {
+        name: 'Хотьково',
+        region: 'Московская область',
+        coordinates: { latitude: 56.2517, longitude: 37.9806 },
+    },
+];
+
+const CITY_SEARCH_LIMIT = 7;
+// Запрос с этим текстом отвечает 500, чтобы проверить состояние ошибки поиска.
+const CITY_SEARCH_ERROR_QUERY = 'ошибка';
+// Точка ближе этого числа градусов к центру мокового города определяется как этот город.
+const NEAR_CITY_DEGREES = 0.5;
+
+const normalizeCityName = (name: string) => name.trim().toLowerCase().replaceAll('ё', 'е');
+
+/**
+ * Ищет моковые города по началу названия без учёта регистра и разницы между е и ё.
+ *
+ * @param {URL} url - query: начало названия.
+ * @returns {{status: number, body: Object}}
+ */
+function searchCities(url: URL): MockResponse {
+    const query = normalizeCityName(url.searchParams.get('query') ?? '');
+
+    if (!query) {
+        return validationError({ query: 'пустая строка поиска' });
+    }
+
+    if (query === CITY_SEARCH_ERROR_QUERY) {
+        return error(500, 'INTERNAL_ERROR', 'Внутренняя ошибка сервера');
+    }
+
+    const cities = MOCK_CITIES.filter((city) => normalizeCityName(city.name).startsWith(query));
+
+    return { status: 200, body: { cities: cities.slice(0, CITY_SEARCH_LIMIT) } };
+}
+
+/**
+ * @param {Coordinates} coordinates
+ * @returns {?CitySuggestion} Моковый город, к центру которого точка ближе всего, если она рядом.
+ */
+function findNearCity({ latitude, longitude }: Coordinates): CitySuggestion | null {
+    let nearest: CitySuggestion | null = null;
+    let nearestDistance = NEAR_CITY_DEGREES;
+
+    for (const city of MOCK_CITIES) {
+        const distance = Math.hypot(
+            city.coordinates.latitude - latitude,
+            city.coordinates.longitude - longitude,
+        );
+
+        if (distance < nearestDistance) {
+            nearest = city;
+            nearestDistance = distance;
+        }
+    }
+
+    return nearest;
+}
+
 /**
  * Заглушка геокодера. Точка в прямоугольнике вокруг Москвы определяется как Москва,
- * любая другая точка внутри грубого прямоугольника России - как Хотьково. Вне него
- * отвечает 422, как по контракту для мест вне России.
+ * точка рядом с другим моковым городом -- как этот город без района, любая другая точка
+ * внутри грубого прямоугольника России -- как Хотьково. Вне него отвечает 422,
+ * как по контракту для мест вне России.
  *
  * @param {URL} url
  * @param {{body: *}} request - Тело запроса: широта и долгота.
@@ -890,9 +1013,17 @@ function previewLocation(url: URL, { body }: { body: unknown }): MockResponse {
     }
 
     const isInMoscow = latitude >= 55.5 && latitude <= 56 && longitude >= 37.3 && longitude <= 37.9;
-    const place = isInMoscow
-        ? { city: 'Москва', district: 'Хамовники' }
-        : { city: 'Хотьково', district: 'Сергиево-Посадский городской округ' };
+    const nearCity = findNearCity({ latitude, longitude });
+    let place: { city: string; district: string | null };
+
+    if (isInMoscow) {
+        place = { city: 'Москва', district: 'Хамовники' };
+    } else if (nearCity) {
+        place = { city: nearCity.name, district: null };
+    } else {
+        place = { city: 'Хотьково', district: 'Сергиево-Посадский городской округ' };
+    }
+
     const previewId = `loc_preview_${locationPreviews.size + 1}_${Date.now().toString(36)}`;
 
     locationPreviews.set(previewId, { ...place, coordinates: { latitude, longitude } });
@@ -943,6 +1074,7 @@ export const MOCK_ROUTES: Record<string, MockRoute> = {
     'GET /api/v1/location/me': () => ({ status: 200, body: { location: mockLocation } }),
     'POST /api/v1/location/me/preview': previewLocation,
     'PUT /api/v1/location/me': confirmLocation,
+    'GET /api/v1/location/cities': searchCities,
     'GET /api/v1/feed': feedPage,
     'POST /api/v1/feed/swipe': {
         status: 204,

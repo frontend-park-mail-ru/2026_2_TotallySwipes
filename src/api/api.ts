@@ -5,6 +5,7 @@ import type {
     ChatMessagesParams,
     ChatsResponse,
     ChatSummary,
+    CitySearchResponse,
     ClientConfig,
     CompatibilityTest,
     Coordinates,
@@ -29,7 +30,7 @@ import type {
     TestResult,
     UpdateProfileRequest,
 } from './api.types.js';
-import { fetchApi } from './mock-fetch.js';
+import { fetchApi, USE_MOCKS } from './mock-fetch.js';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -403,6 +404,23 @@ export function saveLocation(previewId: string): Promise<LocationResponse> {
         method: 'PUT',
         body: { preview_id: previewId },
     });
+}
+
+/**
+ * Можно ли искать города по названию. Ручки на бэкенде пока нет, поэтому поиск работает
+ * только с моками.
+ */
+export const CITY_SEARCH_AVAILABLE = USE_MOCKS;
+
+/**
+ * Ищет города России по началу названия. Контракт предварительный: ручку ещё делают на бэкенде.
+ *
+ * @param query - Начало названия города.
+ * @returns Подходящие города.
+ * @throws {ApiError} Со статусом 400, если строка поиска пустая.
+ */
+export function searchCities(query: string): Promise<CitySearchResponse> {
+    return request<CitySearchResponse>('/location/cities', { query: { query } });
 }
 
 /**
