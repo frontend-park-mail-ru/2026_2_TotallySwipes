@@ -185,3 +185,10 @@
         padding: 0 14px;
     }
 }
+
+@media (max-width: 400px) {
+    .profile-edit__date,
+    .profile-edit__row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
