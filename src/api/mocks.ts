@@ -10,6 +10,7 @@ import type {
     Photo,
     ReorderPhotosRequest,
     SearchFilter,
+    SendReportRequest,
     Sex,
     TagKey,
     TestResult,
@@ -26,7 +27,12 @@ import {
     markMockChatSeen,
     summarizeMockChats,
 } from './chat-mocks.js';
-import { ADMIN_MOCK_ROUTES, clientConfigBody, mockConfigValue } from '../admin/api/admin-mocks.js';
+import {
+    ADMIN_MOCK_ROUTES,
+    addMockReport,
+    clientConfigBody,
+    mockConfigValue,
+} from '../admin/api/admin-mocks.js';
 import { resolvePhotoLimit } from '../validation.js';
 
 /** Ответ мока. mockFetch превращает его в настоящий Response. */
@@ -940,6 +946,35 @@ export const MOCK_ROUTES: Record<string, MockRoute> = {
     }),
     'GET /api/v1/profile/me': profileResponse,
     'GET /api/v1/profiles/{id}': matchedProfile,
+    'POST /api/v1/report': (_url, { body }) => {
+        const { reason, target_user_id, text } = (body ?? {}) as Partial<SendReportRequest>;
+
+        if (
+            typeof target_user_id !== 'number' ||
+            !Number.isInteger(target_user_id) ||
+            target_user_id < 1 ||
+            target_user_id === mockProfile.user_id
+        ) {
+            return validationError({ target_user_id: 'Укажите другого пользователя.' });
+        }
+        if (typeof reason !== 'string' || !reason.trim()) {
+            return validationError({ reason: 'Выберите причину жалобы.' });
+        }
+        if (typeof text !== 'string' || !text.trim() || text.length > 1000) {
+            return validationError({
+                text: 'Нужен текст жалобы длиной до 1000 символов.',
+            });
+        }
+        if (
+            !MATCH_ITEMS.some((item) => item.user_id === target_user_id) &&
+            !FEED_ITEMS.some((item) => item.user_id === target_user_id)
+        ) {
+            return error(404, 'USER_NOT_FOUND', 'Пользователь недоступен.');
+        }
+
+        addMockReport(mockProfile.user_id, target_user_id, reason, text);
+        return { status: 201 };
+    },
     'GET /api/v1/location/me': () => ({ status: 200, body: { location: mockLocation } }),
     'POST /api/v1/location/me/preview': previewLocation,
     'PUT /api/v1/location/me': confirmLocation,

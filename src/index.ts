@@ -1,6 +1,12 @@
 import { Router } from './router.js';
 import { getElement } from './utils/dom.js';
-import { getChatSummary, logout, onFeatureDisabled, onUnauthorized } from './api/api.js';
+import {
+    getChatSummary,
+    logout,
+    onAccountBlocked,
+    onFeatureDisabled,
+    onUnauthorized,
+} from './api/api.js';
 import { isNetworkError, showOfflineToast } from './network.js';
 import type { AuthResponse, ChatSummary } from './api/api.types.js';
 import { restoreSession, isAuthenticated, isProfileComplete, setAuthenticated } from './session.js';
@@ -10,7 +16,7 @@ import { renderFeedPage } from './blocks/feed/feed.js';
 import { renderTestPage } from './blocks/test/test.js';
 import { renderTestResultPage } from './blocks/test-result/test-result.js';
 import { renderLoginPage, renderRegisterPage } from './blocks/auth/auth.js';
-import { showModal } from './blocks/modal/modal.js';
+import { showAccountBlockedModal, showModal } from './blocks/modal/modal.js';
 import { renderMatchesPage } from './blocks/matches/matches.js';
 import { renderPlaceSearchPage } from './blocks/place-search/place-search.js';
 import { renderProfileViewPage } from './blocks/profile-view/profile-view.js';
@@ -27,6 +33,7 @@ import { refreshRuntimeConfig, startRuntimeConfig, stopRuntimeConfig } from './r
 
 const GUEST_PATHS = ['/login', '/register'];
 const ONBOARDING_PATH = '/register';
+const root = getElement(document, '#root');
 const SERVER_ERROR_MODAL = {
     image: '/icons/mascot-error.svg',
     title: 'Произошла ошибка',
@@ -45,7 +52,7 @@ const OFFLINE_MODAL = {
  * приложение. Вызывается, когда состояние сессии уже известно.
  */
 function startApp() {
-    const router = new Router(getElement(document, '#root'));
+    const router = new Router(root);
 
     const chatSummary = createChatSummary();
     let summaryRequestVersion = 0;
@@ -119,6 +126,14 @@ function startApp() {
         refreshRuntimeConfig();
     });
 
+    onAccountBlocked(() => {
+        showAccountBlockedModal(root);
+        endChatSession();
+        clearMessagesSubscription();
+        clearProfileEdit();
+        stopRuntimeConfig();
+    });
+
     onUnauthorized(() => {
         if (!isAuthenticated()) {
             return;
@@ -138,8 +153,9 @@ function startApp() {
      */
     function handleLogin(response: AuthResponse) {
         setAuthenticated(true, response.missing);
-        if (new URLSearchParams(location.search).get('next') === '/admin/') {
-            location.replace('/admin/');
+        const next = new URLSearchParams(location.search).get('next');
+        if (next && (next === '/admin/' || /^\/admin\/reports(?:\/profile\/\d+)?\/?$/.test(next))) {
+            location.replace(next);
             return;
         }
 
@@ -309,6 +325,7 @@ async function checkSession() {
     try {
         await restoreSession();
     } catch (error) {
+        if (root.inert) return;
         console.error('Не удалось восстановить сессию:', error);
         showModal({
             ...(isNetworkError(error) ? OFFLINE_MODAL : SERVER_ERROR_MODAL),
@@ -345,4 +362,5 @@ function registerServiceWorker() {
 registerServiceWorker();
 // пропала сеть, когда приложение уже открыто: не блокируем, загруженное остаётся
 window.addEventListener('offline', showOfflineToast);
+onAccountBlocked(() => showAccountBlockedModal(root));
 checkSession();

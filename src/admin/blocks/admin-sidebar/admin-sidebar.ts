@@ -9,6 +9,11 @@ export function adminSidebarTemplate(email: string): string {
                 text: 'Настройки',
                 icon: '<span class="admin-sidebar__icon" aria-hidden="true"></span>',
             },
+            {
+                href: '/admin/reports',
+                text: 'Жалобы',
+                icon: '<span class="admin-sidebar__icon admin-sidebar__icon_reports" aria-hidden="true"></span>',
+            },
         ],
         'admin-sidebar__menu',
     );

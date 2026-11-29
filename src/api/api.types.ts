@@ -151,6 +151,12 @@ export interface MatchedProfile extends FeedItem {
     match_id: number;
 }
 
+export interface SendReportRequest {
+    reason: string;
+    target_user_id: FeedItem['user_id'];
+    text: string;
+}
+
 export interface FeedPage {
     items: FeedItem[];
     next_cursor: Cursor | null;

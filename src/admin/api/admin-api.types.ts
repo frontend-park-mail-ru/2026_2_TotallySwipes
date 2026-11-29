@@ -258,3 +258,28 @@ export interface ItemsResponse<T> {
     /** Элементы списка. */
     items: T[];
 }
+
+/** Жалоба и результат её рассмотрения. */
+export interface AdminReport {
+    id: number;
+    author_id: number;
+    reported_user_id: number;
+    reason: string;
+    text: string;
+    status: 'pending' | 'resolved' | 'rejected';
+    created_at: string;
+    reviewed_by: number | null;
+    reviewed_at: string | null;
+    review_comment: string | null;
+}
+
+export interface AdminReportsPage {
+    items: AdminReport[];
+    next_cursor: AdminReport['id'] | null;
+}
+
+export interface ReviewReportRequest {
+    status: 'resolved' | 'rejected';
+    block_user: boolean;
+    comment?: string;
+}

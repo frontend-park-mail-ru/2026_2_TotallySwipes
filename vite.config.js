@@ -44,7 +44,7 @@ function serveAdminEntry(server) {
 
         if (
             (req.method === 'GET' || req.method === 'HEAD') &&
-            /^\/admin\/configs(?:\/[^/?]+)?\/?(?:\?|$)/.test(url)
+            /^\/admin\/(?:configs(?:\/[^/?]+)?|reports(?:\/profile\/[^/?]+)?)\/?(?:\?|$)/.test(url)
         ) {
             req.url = '/admin/index.html';
         }

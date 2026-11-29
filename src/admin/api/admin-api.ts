@@ -1,6 +1,9 @@
 import { ApiError, request } from '../../api/api.js';
 import type {
     Admin,
+    AdminReport,
+    AdminReportsPage,
+    ReviewReportRequest,
     Config,
     ConfigCreate,
     ConfigDetails,
@@ -237,5 +240,21 @@ export function revertHistory(historyId: number, version: number): Promise<Confi
     return request<Config>(`${ADMIN}/history/${historyId}/revert`, {
         method: 'POST',
         body: { version },
+    });
+}
+
+/** Возвращает страницу очереди жалоб. */
+export function listReports({
+    limit,
+    cursor,
+}: { limit?: number; cursor?: AdminReport['id'] | null } = {}): Promise<AdminReportsPage> {
+    return request<AdminReportsPage>(`${ADMIN}/reports`, { query: { limit, cursor } });
+}
+
+/** Сохраняет решение по жалобе. */
+export function reviewReport(reportId: number, draft: ReviewReportRequest): Promise<AdminReport> {
+    return request<AdminReport>(`${ADMIN}/reports/${reportId}/review`, {
+        method: 'POST',
+        body: draft,
     });
 }

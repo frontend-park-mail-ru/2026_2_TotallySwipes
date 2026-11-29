@@ -1,10 +1,14 @@
-import { ApiError } from '../api/api.js';
+import { ApiError, onAccountBlocked } from '../api/api.js';
 import { emptyStateTemplate } from '../blocks/empty-state/empty-state.js';
+import { setActiveMenuLink } from '../blocks/menu/menu.js';
+import { showAccountBlockedModal } from '../blocks/modal/modal.js';
+import { renderProfileViewPage } from '../blocks/profile-view/profile-view.js';
 import { Router } from '../router.js';
 import { getElement } from '../utils/dom.js';
 import { createConfig, getAdminMe, isForbidden, listConfigs, listScopes } from './api/admin-api.js';
 import type { Config } from './api/admin-api.types.js';
 import { renderAdminLayout } from './blocks/admin-layout/admin-layout.js';
+import { renderAdminReports } from './blocks/admin-reports/admin-reports.js';
 import { initConfigCreate } from './blocks/config-create/config-create.js';
 import { renderConfigDetails } from './blocks/config-details/config-details.js';
 import { initConfigList } from './blocks/config-list/config-list.js';
@@ -12,8 +16,10 @@ import { initConfigList } from './blocks/config-list/config-list.js';
 const root = getElement(document, '#root');
 
 function redirectToLogin(error: unknown): boolean {
-    if (!(error instanceof ApiError) || error.status !== 401) return false;
-    location.replace('/login?next=/admin/');
+    if (root.inert || !(error instanceof ApiError) || error.status !== 401) return false;
+    const path = location.pathname;
+    const next = /^\/admin\/reports(?:\/profile\/\d+)?\/?$/.test(path) ? path : '/admin/';
+    location.replace(`/login?next=${encodeURIComponent(next)}`);
     return true;
 }
 
@@ -38,7 +44,7 @@ function renderLoadError(page: HTMLElement, error: unknown, retry: () => void): 
 }
 
 async function startAdmin(): Promise<void> {
-    root.textContent = 'Загрузка настроек…';
+    root.textContent = 'Загрузка админки...';
     try {
         const admin = await getAdminMe();
         renderAdminLayout(root, admin.email);
@@ -50,7 +56,7 @@ async function startAdmin(): Promise<void> {
 
         async function renderList(container: HTMLElement): Promise<void> {
             const page = document.createElement('div');
-            page.textContent = 'Загрузка настроек…';
+            page.textContent = 'Загрузка настроек...';
             container.replaceChildren(page);
             try {
                 const [items, scopeInfo] = await Promise.all([
@@ -92,14 +98,39 @@ async function startAdmin(): Promise<void> {
             .register('/admin/configs/:configId', (container, router, { configId }) => {
                 void renderConfigDetails(container, router, configId, redirectToLogin);
             })
+            .register('/admin/reports', (container) =>
+                renderAdminReports(container, redirectToLogin),
+            )
+            .register('/admin/reports/profile/:userId', (container, _router, { userId }) => {
+                renderProfileViewPage(container, Number(userId), {
+                    fromReports: true,
+                    redirectToLogin,
+                });
+            })
             .register('*', () => router.go('/admin/configs', { replace: true }))
             .beforeEach((path) =>
-                /^\/admin\/configs(?:\/[^/]+)?\/$/.test(path) ? path.slice(0, -1) : null,
+                /^\/admin\/(?:configs(?:\/[^/]+)?|reports(?:\/profile\/[^/]+)?)\/$/.test(path)
+                    ? path.slice(0, -1)
+                    : null,
             )
+            .onChange((path) => {
+                document.title = path.startsWith('/admin/reports')
+                    ? 'Жалобы — OnlineConf'
+                    : 'OnlineConf — настройки';
+                setActiveMenuLink(path === '/admin/' ? '/admin/configs' : path);
+                root.querySelectorAll('.admin-sidebar__menu .menu__link').forEach((link) => {
+                    if (link.classList.contains('menu__link_active')) {
+                        link.setAttribute('aria-current', 'page');
+                    } else {
+                        link.removeAttribute('aria-current');
+                    }
+                });
+            })
             .start();
     } catch (error) {
-        if (!redirectToLogin(error)) renderLoadError(root, error, startAdmin);
+        if (!root.inert && !redirectToLogin(error)) renderLoadError(root, error, startAdmin);
     }
 }
 
+onAccountBlocked(() => showAccountBlockedModal(root));
 void startAdmin();

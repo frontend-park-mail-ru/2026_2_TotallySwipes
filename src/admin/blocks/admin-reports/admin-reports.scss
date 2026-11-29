@@ -1,0 +1,154 @@
+@use '../../../variables' as v;
+
+.admin-reports__header {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 24px;
+}
+
+.admin-reports__title {
+    margin: 0;
+    @include v.text-style('heading-30-extrabold');
+}
+
+.admin-reports__caption {
+    margin: 0;
+    color: v.$color-text-secondary;
+    @include v.text-style('caption-13-regular');
+}
+
+.admin-reports__panel {
+    overflow-x: auto;
+    border: 1px solid v.$color-border-default;
+    border-radius: 20px;
+    background: v.$color-surface;
+    box-shadow: v.$shadow-panel;
+}
+
+.admin-reports__table {
+    width: 100%;
+    min-width: 900px;
+    border-collapse: collapse;
+}
+
+.admin-reports__cell {
+    padding: 16px;
+    border-bottom: 1px solid v.$color-border-default;
+    text-align: left;
+    vertical-align: top;
+}
+
+.admin-reports__cell_heading {
+    color: v.$color-text-secondary;
+    white-space: nowrap;
+    @include v.text-style('caption-13-bold');
+}
+
+.admin-reports__row:last-child .admin-reports__cell {
+    border-bottom: 0;
+}
+
+.admin-reports__cell_profile,
+.admin-reports__cell_reason {
+    overflow-wrap: anywhere;
+    @include v.text-style('body-16-semibold');
+}
+
+.admin-reports__cell_text {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.admin-reports__profile {
+    color: inherit;
+    text-underline-offset: 3px;
+}
+
+.admin-reports__profile:hover {
+    color: v.$color-accent-lilac-ink;
+}
+
+.admin-reports__actions {
+    display: flex;
+    gap: 8px;
+}
+
+.admin-reports__button {
+    padding: 0 16px;
+    border: 1.5px solid v.$color-border-strong;
+    color: v.$color-text-primary;
+    white-space: nowrap;
+}
+
+.admin-reports__button:hover:not(:disabled) {
+    background: v.$color-bg-subtle;
+}
+
+.admin-reports__button_danger {
+    color: v.$color-error-default;
+}
+
+.admin-reports__button_danger:hover:not(:disabled) {
+    border-color: v.$color-error-default;
+    background: v.$color-error-bg;
+}
+
+.admin-reports__status {
+    margin: 0;
+    color: v.$color-text-secondary;
+}
+
+.admin-reports__status:not(:empty) {
+    margin-top: 16px;
+}
+
+.admin-reports__more[hidden] {
+    display: none;
+}
+
+.admin-reports__more {
+    margin-top: 16px;
+}
+
+.admin-reports__dialog {
+    box-sizing: border-box;
+    width: min(560px, calc(100% - 32px));
+    max-height: calc(100% - 32px);
+    padding: 32px;
+    border: 0;
+    border-radius: 30px;
+    background: v.$color-surface;
+    box-shadow: v.$shadow-panel;
+    color: v.$color-text-primary;
+}
+
+.admin-reports__dialog::backdrop {
+    background: v.$color-backdrop;
+}
+
+.admin-reports__dialog-text,
+.admin-reports__error {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.admin-reports__dialog-text,
+.admin-reports__error:not(:empty) {
+    margin-top: 16px;
+}
+
+.admin-reports__error {
+    color: v.$color-error-default;
+}
+
+.admin-reports__actions_dialog {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    margin-top: 24px;
+}
+
+@media (max-width: v.$breakpoint-mobile) {
+    .admin-reports__dialog {
+        padding: 24px;
+    }
+}

@@ -19,6 +19,10 @@
     mask: url('/icons/sliders.svg') center / contain no-repeat;
 }
 
+.admin-sidebar__icon_reports {
+    mask-image: url('/icons/flag.svg');
+}
+
 .admin-sidebar__footer {
     display: flex;
     flex-direction: column;

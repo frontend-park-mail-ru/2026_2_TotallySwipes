@@ -63,10 +63,10 @@ async function mockFetch(url: string, options: RequestInit = {}): Promise<Respon
 /**
  * @param {*} body
  * @param {number} status
- * @returns {Response} JSON-ответ, при статусе 204 - без тела.
+ * @returns {Response} Ответ с JSON, если задано тело.
  */
 function jsonResponse(body: unknown, status: number): Response {
-    if (status === 204) {
+    if (status === 204 || body === undefined) {
         return new Response(null, { status });
     }
 

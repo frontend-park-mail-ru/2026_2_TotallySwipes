@@ -1,19 +1,28 @@
-<dialog class="modal">
+<dialog class="modal{{#if locked}} modal_locked{{/if}}"{{#if locked}} closedby="none" aria-labelledby="modal-locked-title" aria-describedby="modal-locked-text"{{/if}}>
     {{#if image}}
         <img class="modal__image" src="{{image}}" alt="">
     {{/if}}
     <div class="modal__content">
-        <h2 class="modal__title">{{title}}</h2>
-        <p class="modal__text">{{text}}</p>
+        <h2 class="modal__title"{{#if locked}} id="modal-locked-title"{{/if}}>{{title}}</h2>
+        <p class="modal__text"{{#if locked}} id="modal-locked-text"{{/if}}>{{text}}</p>
     </div>
-    <form class="modal__actions" method="dialog">
-        {{#if cancelText}}
-            <button class="button button_view_ghost modal__button" value="cancel">
-                <span class="button__text">{{cancelText}}</span>
+    {{#if locked}}
+        <div class="modal__actions">
+            <button class="button button_view_primary modal__button modal__logout" type="button">
+                <span class="button__text">Выйти из аккаунта</span>
             </button>
-        {{/if}}
-        <button class="button button_view_primary modal__button" value="confirm">
-            <span class="button__text">{{buttonText}}</span>
-        </button>
-    </form>
+        </div>
+        <p class="modal__error" role="alert"></p>
+    {{else}}
+        <form class="modal__actions" method="dialog">
+            {{#if cancelText}}
+                <button class="button button_view_ghost modal__button" value="cancel">
+                    <span class="button__text">{{cancelText}}</span>
+                </button>
+            {{/if}}
+            <button class="button button_view_primary modal__button" value="confirm">
+                <span class="button__text">{{buttonText}}</span>
+            </button>
+        </form>
+    {{/if}}
 </dialog>

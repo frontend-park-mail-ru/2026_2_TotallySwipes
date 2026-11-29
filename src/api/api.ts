@@ -24,6 +24,7 @@ import type {
     Profile,
     ProfileShort,
     SearchFilter,
+    SendReportRequest,
     SwipeAction,
     TestAnswer,
     TestResult,
@@ -107,6 +108,8 @@ function buildUrl(path: string, query: QueryParams = {}): string {
 let refreshPromise: Promise<null> | null = null;
 let handleUnauthorized: () => void = () => {};
 let handleFeatureDisabled: () => void = () => {};
+let handleAccountBlocked: () => void = () => {};
+let accountBlockedError: ApiError | null = null;
 
 /**
  * Задаёт обработчик, который вызывается, когда сессию не удалось обновить.
@@ -115,6 +118,10 @@ let handleFeatureDisabled: () => void = () => {};
  */
 export function onUnauthorized(callback: () => void) {
     handleUnauthorized = callback;
+}
+
+export function onAccountBlocked(callback: () => void): void {
+    handleAccountBlocked = callback;
 }
 
 /**
@@ -207,7 +214,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     try {
         await refreshOnce();
     } catch (error) {
-        if (isUnauthorized(error)) {
+        if (!accountBlockedError && isUnauthorized(error)) {
             handleUnauthorized();
         }
 
@@ -255,12 +262,16 @@ async function sendOnce<T>(
     path: string,
     { method = 'GET', query, body, signal }: RequestOptions = {},
 ): Promise<T> {
+    const canSendWhenBlocked = path === '/auth/logout' || path === '/auth/csrf';
+    if (!canSendWhenBlocked && accountBlockedError) throw accountBlockedError;
+
     const url = buildUrl(path, query);
     const headers: Record<string, string> = {};
     const init: RequestInit = { method, credentials: 'include', headers, signal };
 
     if (method !== 'GET') {
         headers['X-CSRF-Token'] = await getCsrfToken();
+        if (!canSendWhenBlocked && accountBlockedError) throw accountBlockedError;
     }
 
     if (body instanceof FormData) {
@@ -274,22 +285,25 @@ async function sendOnce<T>(
     try {
         response = await fetchApi(url, init);
     } catch (error) {
+        if (!canSendWhenBlocked && accountBlockedError) throw accountBlockedError;
         throw new NetworkError(error);
     }
 
-    if (response.status === 204) {
-        return null as T;
-    }
-
-    const data = await response.json().catch(() => null);
+    const data = response.status === 204 ? null : await response.json().catch(() => null);
+    if (!canSendWhenBlocked && accountBlockedError) throw accountBlockedError;
 
     if (!response.ok) {
-        throw new ApiError(
+        const error = new ApiError(
             response.status,
             data?.error?.code ?? 'UNKNOWN_ERROR',
             data?.error?.message ?? `${method} ${url} — ${response.status}`,
             data?.error?.fields ?? null,
         );
+        if (!accountBlockedError && error.status === 403 && error.code === 'ACCOUNT_BLOCKED') {
+            accountBlockedError = error;
+            handleAccountBlocked();
+        }
+        throw error;
     }
 
     return data as T;
@@ -364,6 +378,10 @@ export function getProfile(): Promise<Profile> {
  */
 export function getProfileById(userId: number): Promise<MatchedProfile> {
     return request<MatchedProfile>(`/profiles/${userId}`);
+}
+
+export function sendReport(report: SendReportRequest): Promise<null> {
+    return request<null>('/report', { method: 'POST', body: report });
 }
 
 /**

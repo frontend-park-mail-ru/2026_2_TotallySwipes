@@ -2,6 +2,7 @@ import type { MockHandler, MockResponse, MockRoute } from '../../api/mocks.js';
 import type { ClientConfig } from '../../api/api.types.js';
 import type {
     Admin,
+    AdminReport,
     Config,
     ConfigCreate,
     ConfigDetails,
@@ -1126,9 +1127,134 @@ function listHistory(url: URL): MockResponse {
     };
 }
 
-// mockFetch заменяет числа в пути на {id}, поэтому запрос /admin/configs/12 попадает
-// в маршрут /admin/configs/{id}, а /configs/12/overrides/104 -- в /configs/{id}/overrides/{id}.
+const REPORTS_KEY = 'mock-reports';
+const INITIAL_REPORTS: AdminReport[] = [
+    {
+        id: 3,
+        author_id: 201,
+        reported_user_id: 200,
+        reason: 'spam',
+        text: 'Рассылает рекламу',
+        status: 'pending',
+        created_at: '2026-11-29T12:00:00Z',
+        reviewed_by: null,
+        reviewed_at: null,
+        review_comment: null,
+    },
+    {
+        id: 2,
+        author_id: 202,
+        reported_user_id: 201,
+        reason: 'Другая причина',
+        text: 'Прошу проверить профиль',
+        status: 'pending',
+        created_at: '2026-11-29T11:00:00Z',
+        reviewed_by: null,
+        reviewed_at: null,
+        review_comment: null,
+    },
+    {
+        id: 1,
+        author_id: 200,
+        reported_user_id: 202,
+        reason: 'Поддельный профиль',
+        text: 'Данные в анкете вызывают вопросы',
+        status: 'pending',
+        created_at: '2026-11-29T10:00:00Z',
+        reviewed_by: null,
+        reviewed_at: null,
+        review_comment: null,
+    },
+];
+
+function loadReports(): AdminReport[] {
+    return JSON.parse(
+        localStorage.getItem(REPORTS_KEY) ?? JSON.stringify(INITIAL_REPORTS),
+    ) as AdminReport[];
+}
+
+function saveReports(reports: AdminReport[]): void {
+    localStorage.setItem(REPORTS_KEY, JSON.stringify(reports));
+}
+
+export function addMockReport(
+    authorId: number,
+    reportedUserId: number,
+    reason: string,
+    text: string,
+): void {
+    const reports = loadReports();
+    reports.push({
+        id: Math.max(0, ...reports.map((report) => report.id)) + 1,
+        author_id: authorId,
+        reported_user_id: reportedUserId,
+        reason,
+        text,
+        status: 'pending',
+        created_at: new Date().toISOString(),
+        reviewed_by: null,
+        reviewed_at: null,
+        review_comment: null,
+    });
+    saveReports(reports);
+}
+
+function listReports(url: URL): MockResponse {
+    const rawLimit = url.searchParams.get('limit');
+    const limit = rawLimit === null ? 20 : Number(rawLimit);
+    if (
+        rawLimit !== null &&
+        (!/^\d+$/.test(rawLimit) || !Number.isInteger(limit) || limit < 1 || limit > 100)
+    ) {
+        return validationError({ limit: 'Целое число от 1 до 100' });
+    }
+    const cursor = url.searchParams.get('cursor');
+    const beforeId = cursor === null ? Infinity : Number(cursor);
+    if (
+        cursor !== null &&
+        (!/^\d+$/.test(cursor) || !Number.isSafeInteger(beforeId) || beforeId < 1)
+    ) {
+        return validationError({ cursor: 'Нужен положительный ID' });
+    }
+    const remaining = loadReports()
+        .filter((report) => report.status === 'pending' && report.id < beforeId)
+        .sort((a, b) => b.id - a.id);
+    const items = remaining.slice(0, limit);
+    const next_cursor = remaining.length > limit ? items[limit - 1].id : null;
+    return { status: 200, body: { items, next_cursor } };
+}
+
+function reviewReport(url: URL, { body }: { body: unknown }): MockResponse {
+    const rawId = url.pathname.split('/').at(-2) ?? '';
+    const id = Number(rawId);
+    if (!/^\d+$/.test(rawId) || !Number.isSafeInteger(id) || id < 1)
+        return validationError({ id: 'Нужен положительный ID' });
+    if (
+        !isPlainObject(body) ||
+        (body.status !== 'resolved' && body.status !== 'rejected') ||
+        typeof body.block_user !== 'boolean' ||
+        (body.status === 'rejected' && body.block_user) ||
+        (body.comment !== undefined && typeof body.comment !== 'string')
+    ) {
+        return validationError({ report: 'Некорректное решение' });
+    }
+    const reports = loadReports();
+    const report = reports.find((item) => item.id === id);
+    if (!report) return error(404, 'REPORT_NOT_FOUND', 'Жалоба не найдена');
+    if (report.status !== 'pending')
+        return error(409, 'REPORT_ALREADY_REVIEWED', 'Жалоба уже рассмотрена');
+    report.status = body.status;
+    report.reviewed_by = ADMIN.user_id;
+    report.reviewed_at = new Date().toISOString();
+    report.review_comment = typeof body.comment === 'string' ? body.comment : null;
+    saveReports(reports);
+    return { status: 200, body: report };
+}
+
+// mockFetch заменяет числа в пути мок-ручки на {id}.
 export const ADMIN_MOCK_ROUTES: Record<string, MockRoute> = {
+    'GET /api/v1/admin/reports': adminOnly(listReports),
+    'POST /api/v1/admin/reports/{id}/review': adminOnly(reviewReport),
     'GET /api/v1/admin/me': adminOnly(() => ({ status: 200, body: ADMIN })),
     'GET /api/v1/admin/scopes': adminOnly(() => ({ status: 200, body: { items: SCOPES } })),
     'GET /api/v1/admin/configs': adminOnly(listConfigs),

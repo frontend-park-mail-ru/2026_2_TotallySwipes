@@ -1,0 +1,47 @@
+<dialog class="profile-report" aria-labelledby="profile-report-title">
+    <div class="profile-report__header">
+        <div class="profile-report__heading">
+            <h2 class="profile-report__title" id="profile-report-title">Жалоба на профиль</h2>
+            <p class="profile-report__person">{{name}}, {{age}}</p>
+        </div>
+        <button class="button button_view_outline button_size_l button_icon-only profile-report__close" type="button" aria-label="Закрыть">
+            <span class="button__icon button__icon_mask" style="--icon: url('/icons/x.svg')" aria-hidden="true"></span>
+        </button>
+    </div>
+
+    <form class="profile-report__form">
+        <label class="form-field">
+            <span class="form-field__label">Причина жалобы</span>
+            <select class="form-field__input form-field__input_select profile-report__reason" name="reason" required autofocus>
+                <option value="" disabled selected>Выберите причину</option>
+                <option value="spam">Спам и реклама</option>
+                <option value="fake_profile">Поддельный профиль</option>
+                <option value="fraud">Мошенничество</option>
+                <option value="harassment">Оскорбления или угрозы</option>
+                <option value="inappropriate_content">Неприемлемые фото или текст</option>
+                <option value="other">Другая причина</option>
+            </select>
+        </label>
+
+        <div class="form-field">
+            <label class="form-field__label" for="profile-report-description">Описание</label>
+            <textarea class="form-field__input form-field__input_textarea profile-report__description" id="profile-report-description" name="description" maxlength="1000" placeholder="Расскажите, что произошло" aria-describedby="profile-report-hint"></textarea>
+            <div class="profile-report__details">
+                <span id="profile-report-hint">Можно добавить детали или пример ситуации</span>
+                <span class="profile-report__counter">0 / 1000</span>
+            </div>
+        </div>
+
+        <div>
+            <p class="profile-report__error" role="alert"></p>
+            <div class="profile-report__actions">
+                <button class="button button_view_outline button_size_l profile-report__cancel" type="button">
+                    <span class="button__text">Отмена</span>
+                </button>
+                <button class="button button_view_primary button_size_l profile-report__submit" type="submit" disabled>
+                    <span class="button__text">Отправить жалобу</span>
+                </button>
+            </div>
+        </div>
+    </form>
+</dialog>
