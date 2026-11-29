@@ -379,6 +379,7 @@ export function initProfileLocation(root: HTMLElement, { onSaved }: ProfileLocat
         citySearch?.clear();
         showError(null);
         restoreMarker();
+        map?.focus(saved?.coordinates ?? DEFAULT_CENTER, saved ? SAVED_ZOOM : DEFAULT_ZOOM);
         render();
     }
 
