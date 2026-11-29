@@ -108,3 +108,30 @@
         justify-content: center;
     }
 }
+
+// Узкий телефон: кнопка уходит с карты в блок, над картой, во всю ширину.
+@media (max-width: 400px) {
+    .profile-location__stage {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    // Подпись в одну строку требует больше ширины, чем есть у карточки на 320px,
+    // а флекс-элемент не сжимается меньше своего min-content -- поэтому перенос.
+    .profile-location__locate {
+        position: static;
+        justify-content: center;
+        height: auto;
+        min-height: 44px;
+        padding: 10px 16px;
+        border: 1px solid v.$color-border-default;
+        box-shadow: none;
+        white-space: normal;
+        text-align: center;
+    }
+
+    .profile-location__locate .button__text {
+        font-size: inherit;
+    }
+}
