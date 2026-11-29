@@ -30,14 +30,25 @@ export interface CitySearchOptions {
 }
 
 /**
+ * Управление полем "Город".
+ */
+export interface CitySearch {
+    /** Блокирует поле и закрывает список или снимает блокировку. */
+    setDisabled(disabled: boolean): void;
+    /** Стирает введённый текст и закрывает список. */
+    clear(): void;
+}
+
+/**
  * Включает поле "Город": после ввода хотя бы двух букв ищет города и показывает их списком.
  * Город выбирается мышью или клавиатурой: стрелки двигают выделение, Enter выбирает,
  * Esc закрывает список.
  *
  * @param root - Поле из {@link citySearchTemplate}.
  * @param options - Параметры поля.
+ * @returns Управление полем.
  */
-export function initCitySearch(root: HTMLElement, { onSelect }: CitySearchOptions): void {
+export function initCitySearch(root: HTMLElement, { onSelect }: CitySearchOptions): CitySearch {
     const input = getElement<HTMLInputElement>(root, '.city-search__input');
     const popup = getElement(root, '.city-search__popup');
     const list = getElement(root, '.city-search__list');
@@ -55,6 +66,17 @@ export function initCitySearch(root: HTMLElement, { onSelect }: CitySearchOption
     // Иначе нажатие на подсказку уводит фокус из поля, и список закрывается раньше, чем сработает click.
     popup.addEventListener('mousedown', (event) => event.preventDefault());
     list.addEventListener('click', handleOptionClick);
+
+    return {
+        setDisabled(disabled) {
+            input.disabled = disabled;
+            if (disabled) close();
+        },
+        clear() {
+            input.value = '';
+            close();
+        },
+    };
 
     /**
      * Запускает поиск с задержкой, чтобы не отправлять запрос на каждую букву.
