@@ -1,0 +1,70 @@
+@use '../../variables' as v;
+
+.city-search__popup {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    left: 0;
+    z-index: 2;
+    box-sizing: border-box;
+    max-height: 280px;
+    overflow-y: auto;
+    padding: 6px;
+    border: 1px solid v.$color-border-default;
+    border-radius: 12px;
+    background: v.$color-surface;
+    box-shadow: v.$shadow-popover;
+}
+
+.city-search__popup[hidden] {
+    display: none;
+}
+
+.city-search__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.city-search__list:empty {
+    display: none;
+}
+
+.city-search__option {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.city-search__option:hover,
+.city-search__option_active {
+    background: v.$color-bg-page;
+}
+
+.city-search__name {
+    @include v.text-style('body-16-semibold');
+    color: v.$color-text-primary;
+}
+
+.city-search__region {
+    @include v.text-style('caption-13-regular');
+    color: v.$color-text-secondary;
+}
+
+.city-search__message {
+    margin: 0;
+    padding: 10px 12px;
+    @include v.text-style('body-16-regular');
+    color: v.$color-text-secondary;
+}
+
+.city-search__message:empty {
+    display: none;
+}
+
+.city-search__message_error {
+    color: v.$color-error-default;
+}
