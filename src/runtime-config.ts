@@ -85,7 +85,13 @@ export function subscribeToRuntimeConfig(listener: () => void): () => void {
 }
 
 function notify() {
-    listeners.forEach((listener) => listener());
+    listeners.forEach((listener) => {
+        try {
+            listener();
+        } catch (error) {
+            console.warn('Ошибка подписчика на настройки OnlineConf:', error);
+        }
+    });
 }
 
 /**
@@ -97,8 +103,9 @@ function notify() {
  * @returns {Promise<void>}
  */
 async function load(requestSession: number): Promise<void> {
+    let next: unknown;
     try {
-        const next = await getClientConfig(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
+        next = await getClientConfig(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
         if (requestSession !== session) {
             return;
         }
@@ -109,12 +116,13 @@ async function load(requestSession: number): Promise<void> {
         if (JSON.stringify(next) === JSON.stringify(snapshot)) {
             return;
         }
-
-        snapshot = next;
-        notify();
     } catch (error) {
         console.warn('Не удалось обновить настройки OnlineConf, оставлен прежний снимок:', error);
+        return;
     }
+
+    snapshot = next;
+    notify();
 }
 
 /**
