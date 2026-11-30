@@ -110,6 +110,7 @@ export function initFlagEvaluation(
         const current = ++request;
         submit.disabled = true;
         showError('');
+        result.textContent = '';
 
         try {
             const next = await evaluateFlag(configId, userId);
