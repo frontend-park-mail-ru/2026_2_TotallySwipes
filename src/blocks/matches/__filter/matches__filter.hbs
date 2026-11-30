@@ -1,0 +1,32 @@
+<div class="matches__filter">
+    <button class="button button_view_outline matches__filter-button" type="button" aria-label="Поиск и фильтры" aria-expanded="false" aria-controls="matches-filter-panel">
+        <img class="button__icon" src="/icons/sliders.svg" alt="">
+        <span class="button__text">Поиск и фильтры</span>
+    </button>
+
+    <form class="matches__filter-panel" id="matches-filter-panel" novalidate hidden>
+        <div class="matches__filter-top">
+            <div class="matches__filter-grip"></div>
+            <div class="matches__filter-header">
+                <h2 class="matches__filter-title">Поиск и фильтры</h2>
+                <button class="button button_view_outline button_icon-only matches__filter-close" type="button" aria-label="Закрыть фильтры">
+                    <span class="button__icon button__icon_mask" style="--icon: url('/icons/x.svg')"></span>
+                </button>
+            </div>
+        </div>
+
+        <div class="matches__filter-fields">
+            {{{name}}}
+            {{{searchFilter}}}
+        </div>
+
+        <div class="matches__filter-actions">
+            <button class="button button_view_outline button_size_l matches__filter-reset" type="button">
+                <span class="button__text">Сбросить</span>
+            </button>
+            <button class="button button_view_primary button_size_l matches__filter-submit" type="submit">
+                <span class="button__text">Показать симпатии</span>
+            </button>
+        </div>
+    </form>
+</div>

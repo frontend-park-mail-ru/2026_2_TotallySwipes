@@ -1,3 +1,5 @@
+import type { PhotoPolicy } from './photos/photo-policy.js';
+
 const EMAIL_MAX_LENGTH = 254;
 const EMAIL_LOCAL_MAX_LENGTH = 64;
 const EMAIL_DOMAIN_MIN_LENGTH = 4;
@@ -22,13 +24,24 @@ const PASSWORD_MAX_BYTE_LENGTH = 72;
 const NAME_MAX_LENGTH = 64;
 
 const MIN_AGE = 18;
+// Совпадает с верхней границей возраста в поиске: старше в ленте всё равно никого не найти.
+const MAX_AGE = 100;
 
 const SEARCH_AGE_MIN = 18;
 const SEARCH_AGE_MAX = 100;
 
 const PHOTO_MIN_COUNT = 1;
-export const PHOTO_MAX_COUNT = 6;
-const PHOTO_MAX_SIZE_MB = 5;
+const DEFAULT_PHOTO_LIMIT = 6;
+const MAX_PHOTO_LIMIT = 20;
+
+export function resolvePhotoLimit(value: unknown): number {
+    return typeof value === 'number' &&
+        Number.isInteger(value) &&
+        value >= PHOTO_MIN_COUNT &&
+        value <= MAX_PHOTO_LIMIT
+        ? value
+        : DEFAULT_PHOTO_LIMIT;
+}
 
 /**
  * Допустимые форматы фото: MIME-тип и название для сообщения об ошибке.
@@ -40,12 +53,26 @@ const PHOTO_FORMATS: Record<string, string> = {
 };
 
 /**
- * MIME-типы допустимых фото.
+ * MIME-типы фото, которые умеет принимать продукт. Какие из них разрешены сейчас,
+ * задаёт OnlineConf, см. photos/photo-policy.ts.
  */
 export const PHOTO_TYPES = Object.keys(PHOTO_FORMATS);
 
-const PHOTO_FORMAT_NAMES = Object.values(PHOTO_FORMATS);
-const PHOTO_FORMATS_LABEL = `${PHOTO_FORMAT_NAMES.slice(0, -1).join(', ')} и ${PHOTO_FORMAT_NAMES.at(-1)}`;
+/**
+ * Перечисляет форматы для сообщения об ошибке.
+ *
+ * @param types - Разрешённые MIME-типы.
+ * @returns Например, "в форматах JPG, JPEG, PNG и WebP" или "в формате PNG".
+ */
+function photoFormatsLabel(types: string[]): string {
+    const names = types.map((type) => PHOTO_FORMATS[type] ?? type);
+
+    if (names.length === 1) {
+        return `в формате ${names[0]}`;
+    }
+
+    return `в форматах ${names.slice(0, -1).join(', ')} и ${names.at(-1)}`;
+}
 
 export const INTERESTS_MAX_COUNT = 7;
 
@@ -272,7 +299,11 @@ export function validateBirthDate(day: string, month: string, year: string): str
     const age = today.getFullYear() - y - (hadBirthday ? 0 : 1);
 
     if (age < MIN_AGE) {
-        return `Регистрация доступна только с ${MIN_AGE} лет.`;
+        return `Пользоваться сервисом можно только с ${MIN_AGE} лет.`;
+    }
+
+    if (age > MAX_AGE) {
+        return 'Укажите настоящую дату рождения.';
     }
 
     return null;
@@ -305,7 +336,33 @@ export function validateSearchAge(from: string, to: string): string | null {
     }
 
     if (max < min) {
-        return 'Возраст "от" не может быть больше возраста "до".';
+        return 'Возраст «от» не может быть больше возраста «до»';
+    }
+
+    return null;
+}
+
+/**
+ * Проверяет возраст в поиске по симпатиям: в отличие от фильтра ленты оба значения
+ * необязательны, можно указать только одно из них.
+ *
+ * @param from - Возраст "от", пустая строка - не задан.
+ * @param to - Возраст "до", пустая строка - не задан.
+ * @returns Текст ошибки или `null`, если ошибки нет.
+ */
+export function validateOptionalSearchAge(from: string, to: string): string | null {
+    const values = [from.trim(), to.trim()].filter((value) => value !== '');
+
+    if (values.some((value) => !/^\d{1,3}$/.test(value))) {
+        return `Укажите возраст от ${SEARCH_AGE_MIN} до ${SEARCH_AGE_MAX}.`;
+    }
+
+    if (values.some((value) => Number(value) < SEARCH_AGE_MIN || Number(value) > SEARCH_AGE_MAX)) {
+        return `Возраст должен быть от ${SEARCH_AGE_MIN} до ${SEARCH_AGE_MAX}.`;
+    }
+
+    if (values.length === 2 && Number(values[1]) < Number(values[0])) {
+        return 'Возраст «от» не может быть больше возраста «до»';
     }
 
     return null;
@@ -315,15 +372,16 @@ export function validateSearchAge(from: string, to: string): string | null {
  * Валидирует файл фото.
  *
  * @param file - Выбранный файл.
+ * @param policy - Текущие правила загрузки из getPhotoPolicy().
  * @returns Текст ошибки или `null`, если ошибки нет.
  */
-export function validatePhotoFile(file: File): string | null {
-    if (!PHOTO_TYPES.includes(file.type)) {
-        return `Подходят только фото в форматах ${PHOTO_FORMATS_LABEL}.`;
+export function validatePhotoFile(file: File, policy: PhotoPolicy): string | null {
+    if (!policy.allowed_mime_types.includes(file.type)) {
+        return `Подходят только фото ${photoFormatsLabel(policy.allowed_mime_types)}.`;
     }
 
-    if (file.size > PHOTO_MAX_SIZE_MB * 1024 * 1024) {
-        return `Фото не должно быть больше ${PHOTO_MAX_SIZE_MB} МБ.`;
+    if (file.size > policy.max_file_size_mb * 1024 * 1024) {
+        return `Фото не должно быть больше ${policy.max_file_size_mb} МБ.`;
     }
 
     return null;
@@ -333,15 +391,16 @@ export function validatePhotoFile(file: File): string | null {
  * Валидирует количество фото.
  *
  * @param count - Количество фото.
+ * @param limit - Верхняя граница при добавлении новых фото.
  * @returns Текст ошибки или `null`, если ошибки нет.
  */
-export function validatePhotoCount(count: number): string | null {
+export function validatePhotoCount(count: number, limit?: number): string | null {
     if (count < PHOTO_MIN_COUNT) {
         return 'Добавьте хотя бы одно фото.';
     }
 
-    if (count > PHOTO_MAX_COUNT) {
-        return `Можно добавить не больше ${PHOTO_MAX_COUNT} фото.`;
+    if (limit !== undefined && count > limit) {
+        return `Можно добавить не больше ${limit} фото.`;
     }
 
     return null;
@@ -419,7 +478,7 @@ export function validateHeight(value: string): string | null {
     }
 
     if (!/^\d{1,3}$/.test(height) || Number(height) < HEIGHT_MIN || Number(height) > HEIGHT_MAX) {
-        return `Рост должен быть от ${HEIGHT_MIN} до ${HEIGHT_MAX} см`;
+        return `Рост должен быть от ${HEIGHT_MIN} до ${HEIGHT_MAX} см.`;
     }
 
     return null;

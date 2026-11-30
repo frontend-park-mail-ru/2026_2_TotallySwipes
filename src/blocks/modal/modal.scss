@@ -43,6 +43,15 @@
     color: v.$color-text-secondary;
 }
 
+.modal__error {
+    margin: 0;
+    color: v.$color-error-default;
+}
+
+.modal__error:empty {
+    display: none;
+}
+
 .modal__actions {
     display: flex;
     justify-content: flex-end;
@@ -56,4 +65,20 @@
     min-width: 121px;
     height: 48px;
     border-radius: 14px;
+}
+
+@media (max-width: v.$breakpoint-mobile) {
+    .modal {
+        width: calc(100% - 32px);
+        padding: 24px;
+    }
+
+    .modal__actions {
+        flex-wrap: wrap;
+    }
+
+    .modal__button {
+        flex: 1;
+        min-width: 0;
+    }
 }

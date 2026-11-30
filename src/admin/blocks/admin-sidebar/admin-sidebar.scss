@@ -1,0 +1,70 @@
+@use '../../../variables' as v;
+
+.admin-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    min-height: 100%;
+}
+
+.admin-sidebar__logo {
+    align-self: flex-start;
+    padding: 0 8px;
+}
+
+.admin-sidebar__icon {
+    width: 18px;
+    height: 18px;
+    background: currentColor;
+    mask: url('/icons/sliders.svg') center / contain no-repeat;
+}
+
+.admin-sidebar__icon_reports {
+    mask-image: url('/icons/flag.svg');
+}
+
+.admin-sidebar__footer {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: auto;
+    padding: 12px;
+    border: 1px solid v.$color-border-default;
+    border-radius: 14px;
+    @include v.text-style('caption-13-regular');
+}
+
+.admin-sidebar__email {
+    @include v.text-style('caption-13-bold');
+    overflow-wrap: anywhere;
+}
+
+.admin-sidebar__back {
+    color: v.$color-text-secondary;
+}
+
+@media (max-width: v.$breakpoint-mobile) {
+    .admin-sidebar {
+        flex-flow: row wrap;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .admin-sidebar__logo {
+        align-self: center;
+    }
+
+    .admin-sidebar__menu {
+        display: flex;
+        flex-flow: row wrap;
+    }
+
+    .admin-sidebar__footer {
+        flex: 1 1 auto;
+        flex-flow: row wrap;
+        justify-content: space-between;
+        margin-top: 0;
+        padding: 0 8px;
+        border: 0;
+    }
+}

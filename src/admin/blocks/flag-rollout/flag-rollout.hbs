@@ -1,0 +1,14 @@
+<section class="flag-rollout" aria-labelledby="flag-rollout-title">
+    <div class="flag-rollout__header">
+        <h2 class="card__title" id="flag-rollout-title">Раскатка</h2>
+        <label class="flag-rollout__toggle">
+            <input class="flag-rollout__switch" type="checkbox" role="switch" name="value">
+            Включить для раскатки
+        </label>
+    </div>
+    <output class="flag-rollout__percent" for="flag-rollout-percent"></output>
+    <label class="flag-rollout__label" for="flag-rollout-percent">Процент раскатки</label>
+    <input class="flag-rollout__range" type="range" id="flag-rollout-percent" name="rollout_percent" min="0" max="100" step="1" aria-describedby="flag-rollout-hint">
+    <div class="flag-rollout__bounds" aria-hidden="true"><span>0%</span><span>100%</span></div>
+    <p class="flag-rollout__hint" id="flag-rollout-hint"></p>
+</section>

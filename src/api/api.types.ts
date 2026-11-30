@@ -1,3 +1,5 @@
+import type { ReportReason } from '../report-reasons.js';
+
 export interface ApiErrorBody {
     error: {
         code: string;
@@ -63,6 +65,16 @@ export interface PhotosResponse {
 
 export interface ReorderPhotosRequest {
     photo_ids: Photo['id'][];
+}
+
+/** Ответ GET /config: настройки OnlineConf для текущего пользователя. */
+export interface ClientConfig {
+    /** Номер версии настроек. Растёт при любом изменении в админке. */
+    revision: number;
+    /** Флаги, уже рассчитанные для пользователя из cookie: ключ scope.name -> true или false. */
+    flags: Record<string, boolean>;
+    /** Значения конфигов как есть: ключ scope.name -> число, строка, массив или объект. */
+    config: Record<string, unknown>;
 }
 
 export interface ProfileShort {
@@ -139,6 +151,12 @@ export interface FeedItem extends UserFacts {
 
 export interface MatchedProfile extends FeedItem {
     match_id: number;
+}
+
+export interface SendReportRequest {
+    reason: ReportReason;
+    target_user_id: FeedItem['user_id'];
+    text: string;
 }
 
 export interface FeedPage {
@@ -223,6 +241,7 @@ export interface TestResult {
 
 export interface Match {
     match_id: number;
+    chat_id: string;
     user_id: number;
     name: string;
     age: number;
@@ -243,6 +262,102 @@ export interface MatchesPage {
 export interface MatchesParams {
     limit?: number;
     cursor?: Cursor;
+    name?: string;
+    sex?: SearchSex;
+    age_from?: number;
+    age_to?: number;
+}
+
+export interface ChatSummary {
+    new_chats_count: number;
+    unread_chats_count: number;
+    unread_messages_count: number;
+    version: number;
+}
+
+export interface ChatPeer {
+    user_id: number;
+    name: string | null;
+    age: number | null;
+    avatar_url: string | null;
+}
+
+export type ChatMessageType = 'text' | 'voice' | 'video_note' | 'system';
+
+export interface ChatLastMessage {
+    message_id: string;
+    seq: number;
+    sender_id: number | null;
+    type: ChatMessageType;
+    text_preview: string | null;
+    duration_seconds: number | null;
+    created_at: string;
+    is_read_by_peer: boolean | null;
+}
+
+export interface ChatCard {
+    chat_id: string;
+    match_id: number;
+    peer: ChatPeer;
+    is_new: boolean;
+    unread_count: number;
+    last_message: ChatLastMessage | null;
+    created_at: string;
+    last_activity_at: string;
+    version: number;
+}
+
+export interface ChatsResponse {
+    items: ChatCard[];
+}
+
+export interface ChatDetails {
+    chat: ChatCard;
+    is_empty: boolean;
+    common_tags: string[];
+    last_read_seq: number;
+    peer_last_read_seq: number;
+    messaging: {
+        can_send: boolean;
+        restriction: string | null;
+    };
+}
+
+export interface ChatReadPosition {
+    chat_id: string;
+    user_id: number;
+    last_read_seq: number;
+}
+
+export interface ChatAttachment {
+    url: string;
+    duration_seconds: number;
+}
+
+export interface ChatMessage {
+    message_id: string;
+    seq: number;
+    sender_id: number | null;
+    type: ChatMessageType;
+    text: string | null;
+    attachment: ChatAttachment | null;
+    created_at: string;
+    edited_at: string | null;
+    deleted_at: string | null;
+    version: number;
+}
+
+export interface ChatMessagesPage {
+    items: ChatMessage[];
+    direction: 'older' | 'newer';
+    next_cursor: number | null;
+    has_more: boolean;
+}
+
+export interface ChatMessagesParams {
+    limit?: number;
+    before_seq?: number;
+    after_seq?: number;
 }
 
 export interface Location {

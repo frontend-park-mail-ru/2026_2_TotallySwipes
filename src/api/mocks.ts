@@ -1,5 +1,6 @@
 import type {
     Attitude,
+    ChatCard,
     Credentials,
     DatingGoal,
     Coordinates,
@@ -9,22 +10,48 @@ import type {
     Photo,
     ReorderPhotosRequest,
     SearchFilter,
+    SendReportRequest,
     Sex,
     TagKey,
     TestResult,
     UpdateProfileRequest,
     UserLocation,
 } from './api.types.js';
+import {
+    appendMockChatMessage,
+    createMockChatCards,
+    createMockChatDetails,
+    getMockChatIdForMatch,
+    getMockChatMessagesPage,
+    markMockChatRead,
+    markMockChatSeen,
+    summarizeMockChats,
+} from './chat-mocks.js';
+import {
+    ADMIN_MOCK_ROUTES,
+    addMockReport,
+    clientConfigBody,
+    mockConfigValue,
+} from '../admin/api/admin-mocks.js';
+import { isReportReason } from '../report-reasons.js';
+import { resolvePhotoLimit } from '../validation.js';
 
-interface MockResponse {
+/** Ответ мока. mockFetch превращает его в настоящий Response. */
+export interface MockResponse {
+    /** HTTP-статус ответа. */
     status: number;
+    /** Тело ответа, уйдёт как JSON. При статусе 204 не нужно. */
     body?: unknown;
 }
 
-// Тело уже разобрано из JSON или FormData и не проверяется: обработчики приводят его к типу из API.
-type MockHandler = (url: URL, request: { body: unknown }) => MockResponse;
+/**
+ * Обработчик запроса, который строит ответ по URL и телу.
+ * Тело уже разобрано из JSON или FormData и не проверяется: обработчики приводят его к типу из API.
+ */
+export type MockHandler = (url: URL, request: { body: unknown }) => MockResponse;
 
-type MockRoute = MockResponse | MockHandler;
+/** Маршрут мока: готовый ответ или обработчик, который его строит. */
+export type MockRoute = MockResponse | MockHandler;
 
 interface MockProfile {
     user_id: number;
@@ -73,20 +100,20 @@ const error = (status: number, code: string, message: string): MockResponse => (
 const unauthorized = () => error(401, 'UNAUTHORIZED', 'Необходимо войти заново.');
 
 /**
- * Имитирует проверку access-токена: без мок-сессии всё, кроме /auth/*, получает 401.
+ * Имитирует проверку access-токена: без мок-сессии всё, кроме /auth/* и /config, получает 401.
  *
  * @param {string} pathname
  * @returns {{status: number, body: Object}|null} Ответ-ошибка или null, если доступ есть.
  */
 export function checkAccess(pathname: string): MockResponse | null {
-    if (pathname.startsWith('/api/v1/auth/') || hasCookie(ACCESS_COOKIE)) {
+    const isPublic = pathname.startsWith('/api/v1/auth/') || pathname === '/api/v1/config';
+    if (isPublic || hasCookie(ACCESS_COOKIE)) {
         return null;
     }
 
     return unauthorized();
 }
 
-const MAX_PHOTOS = 6;
 const PROFILE_KEY = 'mock-profile';
 
 // Необязательные поля анкеты. Анкета из localStorage, сохранённая до их появления, их не содержит.
@@ -141,6 +168,42 @@ let mockProfile: MockProfile = {
     ...EMPTY_DETAILS,
     ...(JSON.parse(localStorage.getItem(PROFILE_KEY) ?? 'null') ?? ADMIN_PROFILE),
 };
+
+function mockChatCards() {
+    return createMockChatCards(mockProfile.user_id, MATCH_ITEMS);
+}
+
+function mockChatId(url: URL): string {
+    const [segment] = url.pathname.slice('/api/v1/chats/'.length).split('/');
+    return decodeURIComponent(segment);
+}
+
+function findMockChat(chatId: string) {
+    return mockChatCards().find((card) => card.chat_id === chatId);
+}
+
+function mockChatChanges(chat: ChatCard) {
+    return {
+        chat: createMockChatDetails(chat, mockProfile.user_id).chat,
+        summary: summarizeMockChats(mockChatCards()),
+    };
+}
+
+export function mockSendChatMessage(chatId: string, text: string, clientMessageId: string) {
+    const chat = findMockChat(chatId);
+    if (!chat) return null;
+
+    const message = appendMockChatMessage(chat, mockProfile.user_id, text, clientMessageId);
+    return { message, ...mockChatChanges(chat) };
+}
+
+export function mockReadChat(chatId: string, lastReadSeq: number) {
+    const chat = findMockChat(chatId);
+    if (!chat) return null;
+
+    const position = markMockChatRead(chat, mockProfile.user_id, lastReadSeq);
+    return { position, ...mockChatChanges(chat) };
+}
 
 const LOCATION_KEY = 'mock-location';
 
@@ -359,10 +422,16 @@ const MATCH_NAMES = [
     'Аня',
     'Оля',
     'Женя',
+    'Макс',
+    'Илья',
 ];
+
+// Пола в ответе /matches нет, он нужен только моку, чтобы работал фильтр sex: у остальных женский.
+const MALE_MATCH_INDEXES = [15, 16];
 
 const MATCH_ITEMS = MATCH_NAMES.map((name, index) => ({
     match_id: 100 - index,
+    chat_id: getMockChatIdForMatch(100 - index),
     user_id: 200 + index,
     name: index === 7 ? null : name,
     age: index === 9 ? null : 22 + (index % 8),
@@ -388,7 +457,19 @@ const saveSeenMatch = (matchId: number) => {
 };
 
 /**
+ * @param {URL} url
+ * @param {string} key
+ * @returns {number|null} Целое значение query-параметра, null - параметра нет, NaN - не число.
+ */
+function intParam(url: URL, key: string): number | null {
+    const value = url.searchParams.get(key);
+    return value === null || value === '' ? null : Number(value);
+}
+
+/**
  * Отдаёт страницу мок-мэтчей: cursor - match_id последнего мэтча предыдущей страницы.
+ * Фильтры name, sex, age_from, age_to работают как на бэкенде: total и страницы считаются
+ * по отфильтрованному списку, у мэтчей без имени или возраста поле фильтра не подходит.
  *
  * @param {URL} url
  * @returns {{status: number, body: Object}}
@@ -396,16 +477,35 @@ const saveSeenMatch = (matchId: number) => {
 function matchesPage(url: URL): MockResponse {
     const limit = Number(url.searchParams.get('limit') ?? 12);
     const cursor = url.searchParams.get('cursor');
+    const name = (url.searchParams.get('name') ?? '').trim().toLowerCase();
+    const sex = url.searchParams.get('sex') ?? 'all';
+    const ageFrom = intParam(url, 'age_from');
+    const ageTo = intParam(url, 'age_to');
 
-    if (!Number.isInteger(limit) || limit < 1 || limit > MATCHES_LIMIT_MAX) {
+    const isInvalidAge = (age: number | null) => age !== null && !Number.isInteger(age);
+
+    if (
+        !Number.isInteger(limit) ||
+        limit < 1 ||
+        limit > MATCHES_LIMIT_MAX ||
+        !['all', 'male', 'female'].includes(sex) ||
+        isInvalidAge(ageFrom) ||
+        isInvalidAge(ageTo) ||
+        (ageFrom !== null && ageTo !== null && ageFrom > ageTo)
+    ) {
         return error(400, 'VALIDATION_ERROR', 'Некорректные данные');
     }
 
     const seen = loadSeenMatches();
+    const filtered = MATCH_ITEMS.filter((match, index) => {
+        if (name && !match.name?.toLowerCase().includes(name)) return false;
+        if (sex !== 'all' && MALE_MATCH_INDEXES.includes(index) !== (sex === 'male')) return false;
+        if (ageFrom !== null && (match.age === null || match.age < ageFrom)) return false;
+        if (ageTo !== null && (match.age === null || match.age > ageTo)) return false;
+        return true;
+    });
     const rest =
-        cursor === null
-            ? MATCH_ITEMS
-            : MATCH_ITEMS.filter((match) => match.match_id < Number(cursor));
+        cursor === null ? filtered : filtered.filter((match) => match.match_id < Number(cursor));
     const items = rest
         .slice(0, limit)
         .map((match) => ({ ...match, is_new: match.is_new && !seen.includes(match.match_id) }));
@@ -414,7 +514,7 @@ function matchesPage(url: URL): MockResponse {
     return {
         status: 200,
         body: {
-            total: MATCH_ITEMS.length,
+            total: filtered.length,
             items,
             next_cursor: hasMore ? items[items.length - 1].match_id : null,
         },
@@ -552,10 +652,12 @@ const PLACE_SEARCH_SCENARIOS: Record<number, PlaceSearchScenario> = {
 };
 
 const DEFAULT_PARTNER_LIKED_IDS = [1, 3, 6, 9];
+const DEFAULT_TIMEPAD_EVENTS_LIMIT = 10;
 
 interface MockPlaceSearch {
     city: string;
     created_at: number;
+    event_ids?: number[];
     liked_event_ids: number[] | null;
     finished_at: number | null;
 }
@@ -598,6 +700,18 @@ function activePlaceSearch(matchId: number): MockPlaceSearch | null {
     return search;
 }
 
+function placeSearchEvents(matchId: number, savedEventIds?: number[]) {
+    const ids = savedEventIds ?? PLACE_SEARCH_SCENARIOS[matchId]?.eventIds;
+    return ids ? PLACE_EVENTS.filter((event) => ids.includes(event.id)) : PLACE_EVENTS;
+}
+
+function getMockTimepadEventsLimit(): number {
+    const value = mockConfigValue('matching.timepad_events_limit');
+    return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 30
+        ? value
+        : DEFAULT_TIMEPAD_EVENTS_LIMIT;
+}
+
 /**
  * Собирает ответ SearchState. Статус и совпадения считаются на лету, партнёр голосует сам.
  *
@@ -608,9 +722,7 @@ function activePlaceSearch(matchId: number): MockPlaceSearch | null {
 function placeSearchState(matchId: number, search: MockPlaceSearch) {
     const scenario = PLACE_SEARCH_SCENARIOS[matchId] ?? {};
     const partnerLikedIds = scenario.partnerLikedIds ?? DEFAULT_PARTNER_LIKED_IDS;
-    const events = scenario.eventIds
-        ? PLACE_EVENTS.filter((event) => scenario.eventIds?.includes(event.id))
-        : PLACE_EVENTS;
+    const events = placeSearchEvents(matchId, search.event_ids);
 
     const liked = search.liked_event_ids;
     const finished = liked !== null;
@@ -835,6 +947,35 @@ export const MOCK_ROUTES: Record<string, MockRoute> = {
     }),
     'GET /api/v1/profile/me': profileResponse,
     'GET /api/v1/profiles/{id}': matchedProfile,
+    'POST /api/v1/report': (_url, { body }) => {
+        const { reason, target_user_id, text } = (body ?? {}) as Partial<SendReportRequest>;
+
+        if (
+            typeof target_user_id !== 'number' ||
+            !Number.isInteger(target_user_id) ||
+            target_user_id < 1 ||
+            target_user_id === mockProfile.user_id
+        ) {
+            return validationError({ target_user_id: 'Укажите другого пользователя.' });
+        }
+        if (!isReportReason(reason)) {
+            return validationError({ reason: 'Выберите причину жалобы.' });
+        }
+        if (typeof text !== 'string' || !text.trim() || text.length > 1000) {
+            return validationError({
+                text: 'Нужен текст жалобы длиной до 1000 символов.',
+            });
+        }
+        if (
+            !MATCH_ITEMS.some((item) => item.user_id === target_user_id) &&
+            !FEED_ITEMS.some((item) => item.user_id === target_user_id)
+        ) {
+            return error(404, 'USER_NOT_FOUND', 'Пользователь недоступен.');
+        }
+
+        addMockReport(mockProfile.user_id, target_user_id, reason, text);
+        return { status: 201 };
+    },
     'GET /api/v1/location/me': () => ({ status: 200, body: { location: mockLocation } }),
     'POST /api/v1/location/me/preview': previewLocation,
     'PUT /api/v1/location/me': confirmLocation,
@@ -843,6 +984,52 @@ export const MOCK_ROUTES: Record<string, MockRoute> = {
         status: 204,
     },
     'GET /api/v1/matches': matchesPage,
+    'GET /api/v1/chats': () => ({ status: 200, body: { items: mockChatCards() } }),
+    'GET /api/v1/chats/summary': () => ({ status: 200, body: summarizeMockChats(mockChatCards()) }),
+    'GET /api/v1/chats/{chat_id}': (url) => {
+        const chat = findMockChat(mockChatId(url));
+
+        return chat
+            ? { status: 200, body: createMockChatDetails(chat, mockProfile.user_id) }
+            : error(404, 'CHAT_NOT_FOUND', 'Диалог не найден');
+    },
+    'GET /api/v1/chats/{chat_id}/messages': (url) => {
+        const chat = findMockChat(mockChatId(url));
+        if (!chat) return error(404, 'CHAT_NOT_FOUND', 'Диалог не найден');
+
+        const limit = Number(url.searchParams.get('limit') ?? 50);
+        const before = url.searchParams.get('before_seq');
+        const after = url.searchParams.get('after_seq');
+        const beforeSeq = before === null ? undefined : Number(before);
+        const afterSeq = after === null ? undefined : Number(after);
+
+        if (
+            !Number.isInteger(limit) ||
+            limit < 1 ||
+            limit > 100 ||
+            (beforeSeq !== undefined && (!Number.isSafeInteger(beforeSeq) || beforeSeq < 1)) ||
+            (afterSeq !== undefined && (!Number.isSafeInteger(afterSeq) || afterSeq < 0)) ||
+            (beforeSeq !== undefined && afterSeq !== undefined)
+        ) {
+            return error(400, 'VALIDATION_ERROR', 'Некорректные параметры истории');
+        }
+
+        return {
+            status: 200,
+            body: getMockChatMessagesPage(chat, mockProfile.user_id, {
+                limit,
+                before_seq: beforeSeq,
+                after_seq: afterSeq,
+            }),
+        };
+    },
+    'POST /api/v1/chats/{chat_id}/seen': (url) => {
+        const chat = findMockChat(mockChatId(url));
+        if (!chat) return error(404, 'CHAT_NOT_FOUND', 'Диалог не найден');
+
+        markMockChatSeen(chat, mockProfile.user_id);
+        return { status: 204 };
+    },
     'POST /api/v1/matches/{id}/seen': (url) => {
         const matchId = Number(url.pathname.split('/').at(-2));
 
@@ -880,9 +1067,18 @@ export const MOCK_ROUTES: Record<string, MockRoute> = {
             return { status: 200, body: placeSearchState(matchId, current) };
         }
 
+        // Как на бэке: флаг проверяется, только когда активного подбора нет.
+        const flags = clientConfigBody(mockProfile.user_id).flags;
+        if (flags['matching.timepad_enabled'] === false) {
+            return error(403, 'FEATURE_DISABLED', 'Подбор мест сейчас недоступен');
+        }
+
         const search: MockPlaceSearch = {
             city,
             created_at: Date.now(),
+            event_ids: placeSearchEvents(matchId)
+                .slice(0, getMockTimepadEventsLimit())
+                .map(({ id }) => id),
             liked_event_ids: null,
             finished_at: null,
         };
@@ -1013,9 +1209,10 @@ export const MOCK_ROUTES: Record<string, MockRoute> = {
     },
     'POST /api/v1/profile/me/photos': (url, { body }) => {
         const { photos } = mockProfile;
+        const limit = resolvePhotoLimit(mockConfigValue('profile.max_photos'));
 
-        if (photos.length >= MAX_PHOTOS) {
-            return error(409, 'PHOTO_LIMIT', 'Можно загрузить не больше 6 фотографий');
+        if (photos.length >= limit) {
+            return error(409, 'PHOTO_LIMIT', `Можно загрузить не больше ${limit} фото`);
         }
 
         const id = Math.max(0, ...photos.map((photo) => photo.id)) + 1;
@@ -1077,4 +1274,9 @@ export const MOCK_ROUTES: Record<string, MockRoute> = {
 
         return { status: 204 };
     },
+    'GET /api/v1/config': () => ({
+        status: 200,
+        body: clientConfigBody(hasCookie(ACCESS_COOKIE) ? mockProfile.user_id : null),
+    }),
+    ...ADMIN_MOCK_ROUTES,
 };

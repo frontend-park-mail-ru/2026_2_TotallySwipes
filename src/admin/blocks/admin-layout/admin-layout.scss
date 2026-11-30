@@ -1,0 +1,51 @@
+@use '../../../variables' as v;
+
+.admin-layout {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    min-height: 100vh;
+    background: v.$color-bg-page;
+}
+
+.admin-layout__sidebar {
+    position: sticky;
+    top: 0;
+    box-sizing: border-box;
+    height: 100vh;
+    overflow-y: auto;
+    padding: 24px 16px;
+    border-right: 1px solid v.$color-border-default;
+    background: v.$color-surface;
+}
+
+.admin-layout__main {
+    min-width: 0;
+    padding: 32px 40px 64px;
+}
+
+.admin-layout__profile {
+    padding: 0;
+}
+
+.admin-layout__dialogs {
+    position: absolute;
+}
+
+@media (max-width: v.$breakpoint-mobile) {
+    .admin-layout {
+        display: block;
+        min-height: 100svh;
+    }
+
+    .admin-layout__sidebar {
+        position: static;
+        height: auto;
+        padding: 12px;
+        border-right: 0;
+        border-bottom: 1px solid v.$color-border-default;
+    }
+
+    .admin-layout__main {
+        padding: 20px 16px 48px;
+    }
+}

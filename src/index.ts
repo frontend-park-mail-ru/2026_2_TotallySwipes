@@ -1,8 +1,14 @@
 import { Router } from './router.js';
 import { getElement } from './utils/dom.js';
-import { logout, onUnauthorized } from './api/api.js';
+import {
+    getChatSummary,
+    logout,
+    onAccountBlocked,
+    onFeatureDisabled,
+    onUnauthorized,
+} from './api/api.js';
 import { isNetworkError, showOfflineToast } from './network.js';
-import type { AuthResponse } from './api/api.types.js';
+import type { AuthResponse, ChatSummary } from './api/api.types.js';
 import { restoreSession, isAuthenticated, isProfileComplete, setAuthenticated } from './session.js';
 import { withLayout } from './blocks/layout/layout.js';
 import { setActiveMenuLink } from './blocks/menu/menu.js';
@@ -10,14 +16,24 @@ import { renderFeedPage } from './blocks/feed/feed.js';
 import { renderTestPage } from './blocks/test/test.js';
 import { renderTestResultPage } from './blocks/test-result/test-result.js';
 import { renderLoginPage, renderRegisterPage } from './blocks/auth/auth.js';
-import { showModal } from './blocks/modal/modal.js';
+import { showAccountBlockedModal, showModal } from './blocks/modal/modal.js';
 import { renderMatchesPage } from './blocks/matches/matches.js';
 import { renderPlaceSearchPage } from './blocks/place-search/place-search.js';
 import { renderProfileViewPage } from './blocks/profile-view/profile-view.js';
 import { renderProfileEditPage } from './blocks/profile-edit/profile-edit.js';
+import {
+    renderMessagesPage,
+    updateMessagesPage,
+    updateMessagesUnreadCount,
+} from './blocks/messages/messages.js';
+import { createChatSocket } from './api/chat-socket.js';
+import { createChatSummary } from './chat-summary.js';
+import { updateSidebarUnreadCount } from './blocks/sidebar/sidebar.js';
+import { refreshRuntimeConfig, startRuntimeConfig, stopRuntimeConfig } from './runtime-config.js';
 
 const GUEST_PATHS = ['/login', '/register'];
 const ONBOARDING_PATH = '/register';
+const root = getElement(document, '#root');
 const SERVER_ERROR_MODAL = {
     image: '/icons/mascot-error.svg',
     title: 'Произошла ошибка',
@@ -36,25 +52,116 @@ const OFFLINE_MODAL = {
  * приложение. Вызывается, когда состояние сессии уже известно.
  */
 function startApp() {
-    const router = new Router(getElement(document, '#root'));
+    const router = new Router(root);
+
+    const chatSummary = createChatSummary();
+    let summaryRequestVersion = 0;
+
+    function handleChatSummary(summary: ChatSummary) {
+        if (!chatSummary.applyChatSummary(summary)) return;
+
+        updateSidebarUnreadCount(summary.unread_chats_count);
+        updateMessagesUnreadCount(summary.unread_chats_count);
+    }
+
+    const chatSocket = createChatSocket(handleChatSummary);
+    chatSocket.subscribeToReconnect(() => {
+        refreshChatSummary();
+    });
+    let unsubscribeFromMessages: (() => void) | undefined;
+    let disposeProfileEdit: (() => void) | undefined;
+
+    async function startChatSession() {
+        if (!isAuthenticated()) return;
+
+        chatSocket.connect();
+        await refreshChatSummary();
+    }
+
+    async function refreshChatSummary() {
+        const requestVersion = ++summaryRequestVersion;
+
+        try {
+            const summary = await getChatSummary();
+            if (requestVersion === summaryRequestVersion && isAuthenticated()) {
+                handleChatSummary(summary);
+            }
+        } catch (error) {
+            if (requestVersion === summaryRequestVersion) {
+                console.error('Не удалось загрузить сводку чатов:', error);
+            }
+        }
+    }
+
+    function endChatSession() {
+        summaryRequestVersion++;
+        chatSummary.clear();
+        chatSocket.disconnect();
+    }
+
+    const messagesPage = withLayout((root, router, params) => {
+        clearMessagesSubscription();
+        unsubscribeFromMessages = renderMessagesPage(
+            root,
+            router,
+            params,
+            chatSocket,
+            chatSummary.getUnreadChatCount,
+        );
+    }, updateMessagesPage);
+
+    function clearMessagesSubscription() {
+        if (!unsubscribeFromMessages) return;
+
+        unsubscribeFromMessages();
+        unsubscribeFromMessages = undefined;
+    }
+
+    function clearProfileEdit() {
+        disposeProfileEdit?.();
+        disposeProfileEdit = undefined;
+    }
+
+    onFeatureDisabled(() => {
+        refreshRuntimeConfig();
+    });
+
+    onAccountBlocked(() => {
+        showAccountBlockedModal(root);
+        endChatSession();
+        clearMessagesSubscription();
+        clearProfileEdit();
+        stopRuntimeConfig();
+    });
 
     onUnauthorized(() => {
         if (!isAuthenticated()) {
             return;
         }
 
+        endChatSession();
+        stopRuntimeConfig();
+
         setAuthenticated(false);
         router.go('/login', { replace: true });
     });
 
     /**
-     * При входе обновляет сессию и отправляет на главную страницу.
+     * При входе обновляет сессию и возвращает в админку или на главную страницу.
      *
      * @param response - Ответ бэкенда на вход.
      */
     function handleLogin(response: AuthResponse) {
         setAuthenticated(true, response.missing);
+        const next = new URLSearchParams(location.search).get('next');
+        if (next && (next === '/admin/' || /^\/admin\/reports(?:\/profile\/\d+)?\/?$/.test(next))) {
+            location.replace(next);
+            return;
+        }
+
         router.go('/');
+        startChatSession();
+        startRuntimeConfig();
     }
 
     /**
@@ -74,6 +181,13 @@ function startApp() {
 
         try {
             await restoreSession();
+            if (isAuthenticated()) {
+                startChatSession();
+                startRuntimeConfig();
+            } else {
+                endChatSession();
+                stopRuntimeConfig();
+            }
         } catch (error) {
             console.error('Не удалось проверить сессию после регистрации:', error);
             if (isNetworkError(error)) {
@@ -106,6 +220,8 @@ function startApp() {
     async function handleLogout() {
         try {
             await logout();
+            endChatSession();
+            stopRuntimeConfig();
         } catch (error) {
             console.error('Не удалось завершить сессию на сервере:', error);
             if (isNetworkError(error)) {
@@ -136,6 +252,7 @@ function startApp() {
         .register('/register', (root) =>
             renderRegisterPage(root, {
                 resume: isAuthenticated(),
+                onAccountCreated: startRuntimeConfig,
                 onRegister: handleRegister,
             }),
         )
@@ -145,7 +262,15 @@ function startApp() {
         .register('/test/result', withLayout(renderTestResultPage))
         .register('/matches', withLayout(renderMatchesPage))
         .register('/matches/:matchId/places', withLayout(renderPlaceSearchPage))
-        .register('/profile', withLayout(renderProfileEditPage))
+        .register(
+            '/profile',
+            withLayout((root) => {
+                clearProfileEdit();
+                disposeProfileEdit = renderProfileEditPage(root);
+            }),
+        )
+        .register('/messages', messagesPage)
+        .register('/messages/:chatId', messagesPage)
         .register(
             '/profile/:userId',
             withLayout((container, _router, params) =>
@@ -175,9 +300,21 @@ function startApp() {
 
             return isGuestPath ? '/' : null;
         })
-        .onChange(setActiveMenuLink);
+        .onChange((path) => {
+            setActiveMenuLink(path);
+            updateSidebarUnreadCount(chatSummary.getUnreadChatCount());
+            if (path !== ONBOARDING_PATH && !isAuthenticated()) stopRuntimeConfig();
+            if (path !== '/profile') clearProfileEdit();
+            if (path === '/messages' || /^\/messages\/[^/]+$/.test(path)) return;
+
+            clearMessagesSubscription();
+        });
 
     router.start();
+    startChatSession();
+    if (isAuthenticated()) {
+        startRuntimeConfig();
+    }
 }
 
 /**
@@ -188,6 +325,7 @@ async function checkSession() {
     try {
         await restoreSession();
     } catch (error) {
+        if (root.inert) return;
         console.error('Не удалось восстановить сессию:', error);
         showModal({
             ...(isNetworkError(error) ? OFFLINE_MODAL : SERVER_ERROR_MODAL),
@@ -224,4 +362,5 @@ function registerServiceWorker() {
 registerServiceWorker();
 // пропала сеть, когда приложение уже открыто: не блокируем, загруженное остаётся
 window.addEventListener('offline', showOfflineToast);
+onAccountBlocked(() => showAccountBlockedModal(root));
 checkSession();

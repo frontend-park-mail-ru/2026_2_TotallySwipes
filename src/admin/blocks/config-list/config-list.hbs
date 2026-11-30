@@ -1,0 +1,20 @@
+<section class="config-list" aria-labelledby="config-list-title">
+    <header class="config-list__header">
+        <h1 class="config-list__title" id="config-list-title">Настройки</h1>
+        <button class="button button_view_primary config-list__create" type="button">
+            <span class="button__text">Создать</span>
+        </button>
+    </header>
+
+    <div class="config-list__toolbar">
+        <select class="form-field__input form-field__input_select config-list__scopes" aria-label="Скоуп"></select>
+        <form class="config-list__search" role="search">
+            <input class="form-field__input config-list__query" type="search" aria-label="Поиск по названию" placeholder="Поиск по названию" autocomplete="off">
+            <button class="button button_view_outline config-list__find" type="submit">
+                <span class="button__text">Найти</span>
+            </button>
+        </form>
+    </div>
+
+    <div class="card config-list__results"></div>
+</section>

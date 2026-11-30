@@ -1,12 +1,21 @@
 import type { Photo } from '../../api/api.types.js';
 import { PHOTO_PLACEHOLDER, icons } from '../../icons.js';
-import { PhotoQueue, REPLACE_AT_LIMIT_MESSAGE } from '../../photos/photo-queue.js';
+import { PhotoQueue, replaceAtLimitMessage } from '../../photos/photo-queue.js';
 import { initPhotoDrag } from '../../photos/photo-drag.js';
+import { initPhotoSwipe } from '../../photos/photo-swipe.js';
 import { getElement } from '../../utils/dom.js';
-import { PHOTO_MAX_COUNT, PHOTO_TYPES } from '../../validation.js';
+import {
+    bindPhotoAccept,
+    bindPhotoLimit,
+    getPhotoAccept,
+    getPhotoLimit,
+} from '../../photos/photo-policy.js';
 import { setFormFieldError } from '../form-field/form-field.js';
 import galleryHbs from './gallery.hbs';
 import profilePhotosHbs from './profile-photos.hbs';
+
+/** Мобилка, как `$breakpoint-mobile` в variables.scss: только там фото листаются тапом. */
+const MOBILE_MEDIA = '(max-width: 820px)';
 
 /**
  * Рендерит блок "Фото профиля": карточку с большим фото, миниатюрами и кнопками.
@@ -16,7 +25,7 @@ import profilePhotosHbs from './profile-photos.hbs';
  * @returns HTML-строка карточки.
  */
 export function profilePhotosTemplate(mix: string = ''): string {
-    return profilePhotosHbs({ accept: PHOTO_TYPES.join(','), mix });
+    return profilePhotosHbs({ accept: getPhotoAccept(), mix });
 }
 
 /**
@@ -46,11 +55,13 @@ export function initProfilePhotos(
     const count = getElement(root, '.profile-photos__count');
     const fileInput = getElement<HTMLInputElement>(root, '.profile-photos__file');
     const replaceInput = getElement<HTMLInputElement>(root, '.profile-photos__replace-file');
+    bindPhotoAccept([fileInput, replaceInput]);
 
     // Выбранное фото запоминается по id, чтобы оно не потерялось при перестановке.
     // Индекс нужен, когда выбранное фото исчезло -- выбирается соседнее.
     let selectedId: number | null = null;
     let selectedIndex = 0;
+    bindPhotoLimit(root, render);
 
     queue.subscribe({
         onChange() {
@@ -82,14 +93,24 @@ export function initProfilePhotos(
         } else if (event.target.closest('.profile-photos__thumb_empty')) {
             fileInput.click();
         } else if (event.target.closest('.profile-photos__replace')) {
-            if (queue.photos.length >= PHOTO_MAX_COUNT) {
-                setFormFieldError(fileInput, REPLACE_AT_LIMIT_MESSAGE);
+            const limit = getPhotoLimit();
+            if (queue.photos.length >= limit) {
+                setFormFieldError(fileInput, replaceAtLimitMessage(limit));
             } else {
                 replaceInput.click();
             }
         } else if (event.target.closest('.profile-photos__remove') && selectedId !== null) {
             setFormFieldError(fileInput, null);
             queue.remove(selectedId);
+        } else {
+            const frame = event.target.closest<HTMLElement>('.photo-frame');
+
+            // Тап по левой или правой половине большого фото, но не по кнопкам поверх него.
+            if (frame && !event.target.closest('button') && matchMedia(MOBILE_MEDIA).matches) {
+                const { left, width } = frame.getBoundingClientRect();
+
+                selectStep(event.clientX < left + width / 2 ? -1 : 1);
+            }
         }
     });
 
@@ -101,6 +122,11 @@ export function initProfilePhotos(
             setFormFieldError(fileInput, null);
             queue.move(from, to);
         },
+    });
+
+    initPhotoSwipe(gallery, {
+        frameSelector: '.photo-frame',
+        onSwipe: selectStep,
     });
 
     fileInput.addEventListener('change', () => {
@@ -130,6 +156,23 @@ export function initProfilePhotos(
     });
 
     /**
+     * Выбирает соседнее фото. На первом и последнем фото листание останавливается,
+     * а пока идёт сохранение, не работает совсем.
+     *
+     * @param step - 1 - следующее фото, -1 - предыдущее.
+     */
+    function selectStep(step: 1 | -1) {
+        const next = selectedIndex + step;
+
+        if (queue.isSaving || next < 0 || next >= queue.photos.length) {
+            return;
+        }
+
+        selectedId = queue.photos[next].id;
+        render();
+    }
+
+    /**
      * Перерисовывает фото и счётчик по текущему списку.
      */
     function render() {
@@ -140,7 +183,8 @@ export function initProfilePhotos(
             foundIndex === -1 ? Math.min(selectedIndex, Math.max(list.length - 1, 0)) : foundIndex;
         selectedId = list[selectedIndex]?.id ?? null;
 
-        const slots = Array.from({ length: PHOTO_MAX_COUNT }, (_, index) => {
+        const limit = getPhotoLimit();
+        const slots = Array.from({ length: Math.max(list.length, limit) }, (_, index) => {
             const photo = list[index];
 
             return photo
@@ -157,6 +201,6 @@ export function initProfilePhotos(
             slots,
             plusIcon: icons.plus,
         });
-        count.textContent = `${list.length} из ${PHOTO_MAX_COUNT}`;
+        count.textContent = `${list.length} из ${limit}`;
     }
 }

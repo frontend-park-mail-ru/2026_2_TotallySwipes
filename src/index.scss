@@ -10,11 +10,13 @@
 @use './blocks/user-preview/user-preview';
 @use './blocks/feed/feed';
 @use './blocks/feed/__filter/feed__filter';
+@use './blocks/matches/__filter/matches__filter';
 @use './blocks/profile-details/profile-details';
 @use './blocks/compatibility/compatibility';
 @use './blocks/facts/facts';
 @use './blocks/pill/pill';
 @use './blocks/button/button';
+@use './blocks/swipe-stack/swipe-stack';
 @use './blocks/profile-card/profile-card';
 @use './blocks/match-stamp/match-stamp';
 @use './blocks/pager/pager';
@@ -49,8 +51,14 @@
 @use './blocks/photo-thumbs/photo-thumbs';
 @use './blocks/photo-gallery/photo-gallery';
 @use './blocks/profile-view/profile-view';
+@use './blocks/profile-report/profile-report';
 @use './blocks/profile-edit/profile-edit';
 @use './blocks/profile-photos/profile-photos';
 @use './blocks/profile-location/profile-location';
-
-@use './blocks/swipe-stack/swipe-stack';
+@use './blocks/messages/messages';
+@use './blocks/dialog-list/dialog-list';
+@use './blocks/dialog-row/dialog-row';
+@use './blocks/chat/chat';
+@use './blocks/chat-history/chat-history';
+@use './blocks/chat-message/chat-message';
+@use './blocks/chat-composer/chat-composer';

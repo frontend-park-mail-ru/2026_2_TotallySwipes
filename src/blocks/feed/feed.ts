@@ -1,5 +1,6 @@
 import { profileCardTemplate, nextPhoto } from '../profile-card/profile-card.js';
 import { profileDetailsTemplate } from '../profile-details/profile-details.js';
+import { openProfileReport } from '../profile-report/profile-report.js';
 import { initStack, updateLayers } from '../swipe-stack/swipe-stack.js';
 import { feedFilterTemplate, initFeedFilter } from './__filter/feed__filter.js';
 import { roundButtonTemplate, type RoundButtonData } from '../round-button/round-button.js';
@@ -161,9 +162,10 @@ function cardHtml(index: number, state: FeedState): string {
     const profile = state.profiles[index];
     if (!profile) return '';
 
-    return profileCardTemplate('swipe-stack__card', {
+    return profileCardTemplate('feed__card swipe-stack__card', {
         ...profile,
         matchColor: MATCH_COLORS[index % MATCH_COLORS.length],
+        infoMix: 'feed__card-info',
     });
 }
 
@@ -202,7 +204,7 @@ export function renderFeedPage(root: HTMLElement, router: Router) {
 
     page.innerHTML = feedHbs({
         details: details,
-        actions: ACTIONS.map((action) => roundButtonTemplate(action)).join(''),
+        actions: ACTIONS.map((action) => roundButtonTemplate(action, 'feed__action')).join(''),
         emptyState: emptyStateTemplate(EMPTY_STATE),
         filter: feedFilterTemplate({ label: 'Фильтр' }),
     });
@@ -213,12 +215,26 @@ export function renderFeedPage(root: HTMLElement, router: Router) {
 
     const stackElement = getElement(page, '.feed__stack');
     const detailsElement = getElement(page, '.feed__details');
+    detailsElement.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) return;
+
+        const button = event.target.closest<HTMLButtonElement>('.profile-details__report');
+        const profile = state.profiles[state.index];
+        if (!button || !profile) return;
+
+        openProfileReport(
+            page,
+            { user_id: profile.id, name: profile.name, age: profile.age },
+            button,
+        );
+    });
 
     const stack = initStack(stackElement, {
         onSwipe(card: HTMLElement, direction: SwipeAction) {
             const swiped = state.profiles.find((profile) => profile.id === Number(card.dataset.id));
             // const swiped = state.profiles[state.index];
             if (!swiped) return;
+            page.classList.remove('feed_expanded');
             // lastSwipe = direction;
             const current: LastSwipe = {
                 direction: direction,
@@ -270,6 +286,19 @@ export function renderFeedPage(root: HTMLElement, router: Router) {
             detailsElement.innerHTML = detailsHtml(state);
         },
         onTap: nextPhoto,
+    });
+
+    const collapseButton = getElement(page, '.feed__collapse');
+    collapseButton.addEventListener('click', () => {
+        page.classList.remove('feed_expanded');
+        window.scrollTo(0, 0);
+    });
+    stackElement.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element) || !event.target.closest('.profile-card__expand'))
+            return;
+
+        page.classList.add('feed_expanded');
+        window.scrollTo(0, 0);
     });
 
     const actionsElement = getElement(page, '.feed__actions');

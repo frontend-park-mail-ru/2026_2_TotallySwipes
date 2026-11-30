@@ -1,0 +1,21 @@
+{{#each items}}
+    <li class="config-history__item">
+        <div class="config-history__when">
+            <time class="config-history__time" datetime="{{createdAt}}">{{time}}</time>
+            <span>{{ago}}</span>
+        </div>
+        <div class="config-history__body">
+            <p class="config-history__summary">
+                <b>{{actor}}</b> {{action}}{{#if withKey}} <a class="config-history__key" href="/admin/configs/{{configId}}" data-link>{{key}}</a>{{/if}}{{#if revertedFrom}} <span class="config-history__meta">из записи #{{revertedFrom}}</span>{{/if}}
+            </p>
+            <div class="config-history__diff">
+                {{#each lines}}
+                    <span class="config-history__line config-history__line_{{kind}}">{{text}}</span>
+                {{/each}}
+            </div>
+            {{#if revertible}}
+                <button class="button button_view_outline config-history__revert" type="button" data-revert="{{id}}">Вернуть это значение</button>
+            {{/if}}
+        </div>
+    </li>
+{{/each}}
