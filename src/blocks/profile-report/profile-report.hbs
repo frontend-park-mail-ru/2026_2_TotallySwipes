@@ -14,12 +14,9 @@
             <span class="form-field__label">Причина жалобы</span>
             <select class="form-field__input form-field__input_select profile-report__reason" name="reason" required autofocus>
                 <option value="" disabled selected>Выберите причину</option>
-                <option value="spam">Спам и реклама</option>
-                <option value="fake_profile">Поддельный профиль</option>
-                <option value="fraud">Мошенничество</option>
-                <option value="harassment">Оскорбления или угрозы</option>
-                <option value="inappropriate_content">Неприемлемые фото или текст</option>
-                <option value="other">Другая причина</option>
+                {{#each reasons}}
+                    <option value="{{@key}}">{{this}}</option>
+                {{/each}}
             </select>
         </label>
 

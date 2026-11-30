@@ -33,6 +33,7 @@ import {
     clientConfigBody,
     mockConfigValue,
 } from '../admin/api/admin-mocks.js';
+import { isReportReason } from '../report-reasons.js';
 import { resolvePhotoLimit } from '../validation.js';
 
 /** Ответ мока. mockFetch превращает его в настоящий Response. */
@@ -957,7 +958,7 @@ export const MOCK_ROUTES: Record<string, MockRoute> = {
         ) {
             return validationError({ target_user_id: 'Укажите другого пользователя.' });
         }
-        if (typeof reason !== 'string' || !reason.trim()) {
+        if (!isReportReason(reason)) {
             return validationError({ reason: 'Выберите причину жалобы.' });
         }
         if (typeof text !== 'string' || !text.trim() || text.length > 1000) {

@@ -26,6 +26,11 @@
     color: v.$color-text-placeholder;
 }
 
+.chat-composer__input:disabled::placeholder {
+    color: v.$color-error-default;
+    opacity: 1;
+}
+
 .chat-composer__input:focus {
     outline: 2px solid v.$color-primary;
     outline-offset: -1px;

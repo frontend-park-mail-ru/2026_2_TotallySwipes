@@ -1,3 +1,5 @@
+import type { ReportReason } from '../report-reasons.js';
+
 export interface ApiErrorBody {
     error: {
         code: string;
@@ -152,7 +154,7 @@ export interface MatchedProfile extends FeedItem {
 }
 
 export interface SendReportRequest {
-    reason: string;
+    reason: ReportReason;
     target_user_id: FeedItem['user_id'];
     text: string;
 }

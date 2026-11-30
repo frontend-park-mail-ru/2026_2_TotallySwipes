@@ -1,6 +1,7 @@
 import { ApiError, sendReport } from '../../api/api.js';
 import type { FeedItem } from '../../api/api.types.js';
 import { isNetworkError } from '../../network.js';
+import { isReportReason, REPORT_REASON_LABELS } from '../../report-reasons.js';
 import { getElement, type TypedForm } from '../../utils/dom.js';
 import { showToast } from '../toast/toast.js';
 import profileReportHbs from './profile-report.hbs';
@@ -17,7 +18,10 @@ export function openProfileReport(
 ): void {
     if (container.querySelector('.profile-report')) return;
 
-    container.insertAdjacentHTML('beforeend', profileReportHbs({ name, age }));
+    container.insertAdjacentHTML(
+        'beforeend',
+        profileReportHbs({ name, age, reasons: REPORT_REASON_LABELS }),
+    );
     const dialog = getElement<HTMLDialogElement>(container, '.profile-report');
     const form = getElement<TypedForm<ReportFields>>(dialog, '.profile-report__form');
     const { reason, description } = form.elements;
@@ -55,7 +59,12 @@ export function openProfileReport(
 
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
-        if (submit.disabled || !reason.value || description.value.length > description.maxLength)
+        const selectedReason = reason.value;
+        if (
+            submit.disabled ||
+            !isReportReason(selectedReason) ||
+            description.value.length > description.maxLength
+        )
             return;
 
         error.textContent = '';
@@ -63,9 +72,9 @@ export function openProfileReport(
 
         try {
             await sendReport({
-                reason: reason.value,
+                reason: selectedReason,
                 target_user_id: user_id,
-                text: description.value.trim() || reason.selectedOptions[0].text,
+                text: description.value.trim() || REPORT_REASON_LABELS[selectedReason],
             });
         } catch (requestError) {
             if (!dialog.isConnected) return;

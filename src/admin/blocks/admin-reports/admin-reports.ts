@@ -1,6 +1,7 @@
 import { ApiError, getProfileById } from '../../../api/api.js';
 import { showToast } from '../../../blocks/toast/toast.js';
 import { isNetworkError } from '../../../network.js';
+import { REPORT_REASON_LABELS } from '../../../report-reasons.js';
 import { getElement } from '../../../utils/dom.js';
 import { listReports, reviewReport } from '../../api/admin-api.js';
 import type { AdminReport, AdminReportsPage } from '../../api/admin-api.types.js';
@@ -14,14 +15,7 @@ const dateFormat = new Intl.DateTimeFormat('ru', {
     minute: '2-digit',
 });
 
-const reasonLabels = new Map([
-    ['spam', 'Спам и реклама'],
-    ['fake_profile', 'Поддельный профиль'],
-    ['fraud', 'Мошенничество'],
-    ['harassment', 'Оскорбления или угрозы'],
-    ['inappropriate_content', 'Неприемлемые фото или текст'],
-    ['other', 'Другая причина'],
-]);
+const reasonLabels = new Map<string, string>(Object.entries(REPORT_REASON_LABELS));
 
 export function renderAdminReports(
     container: HTMLElement,

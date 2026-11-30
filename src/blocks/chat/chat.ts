@@ -143,6 +143,8 @@ export function initChatPanel(
     const historyButton = getElement<HTMLButtonElement>(panel, '.chat__load-more');
     const composer = getElement(panel, '.chat__composer');
     const input = getElement<HTMLInputElement>(composer, '.chat-composer__input');
+    const defaultPlaceholder = input.placeholder;
+    const defaultInputLabel = input.ariaLabel;
     let currentChatId: string | undefined;
     let currentDetails: ChatDetails | undefined;
     let hasOlderMessages = false;
@@ -240,7 +242,8 @@ export function initChatPanel(
         const { details, preview, messages = [] } = state;
         currentDetails = details;
         const chat = details?.chat ?? preview;
-        if (currentChatId !== chat?.chat_id) {
+        const messagingBlocked = details?.messaging.can_send === false;
+        if (currentChatId !== chat?.chat_id || messagingBlocked) {
             currentChatId = chat?.chat_id;
             input.value = '';
         }
@@ -248,7 +251,9 @@ export function initChatPanel(
         updateHeader(chat);
         composer.hidden = !chat;
         input.readOnly = !details;
-        input.disabled = details?.messaging.can_send === false;
+        input.disabled = messagingBlocked;
+        input.placeholder = messagingBlocked ? 'Пользователь заблокирован' : defaultPlaceholder;
+        input.ariaLabel = messagingBlocked ? input.placeholder : defaultInputLabel;
         hasOlderMessages = state.hasOlderMessages === true;
         updateHistoryButton('ready');
 
