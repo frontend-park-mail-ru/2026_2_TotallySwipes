@@ -278,7 +278,10 @@ function getMockChatHistory(chat: ChatCard, currentUserId: number): ChatMessage[
             sender_id: lastMessage.sender_id,
             type: lastMessage.type,
             text: lastMessage.text_preview,
-            attachment: null,
+            attachment:
+                lastMessage.type === 'voice'
+                    ? { url: '/voice/voice.mp3', duration_seconds: 13 }
+                    : null,
             created_at: lastMessage.created_at,
             edited_at: null,
             deleted_at: null,

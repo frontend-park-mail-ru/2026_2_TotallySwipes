@@ -22,6 +22,8 @@ const mediaLabels: Partial<Record<ChatMessage['type'], string>> = {
 
 const timeFormat = new Intl.DateTimeFormat('ru', { hour: '2-digit', minute: '2-digit' });
 
+export type MessagePayload = { type: 'text'; text: string } | { type: 'voice'; file: Blob };
+
 interface ChatViewState {
     details?: ChatDetails;
     preview?: ChatCard;
@@ -29,6 +31,13 @@ interface ChatViewState {
     canRetryLoad?: boolean;
     messages?: ChatMessage[];
     hasOlderMessages?: boolean;
+}
+
+interface OutgoingMessageView {
+    text?: string;
+    audioUrl?: string;
+    createdAt: Date;
+    isFailed: boolean;
 }
 
 function chatMessageTemplate(
@@ -49,6 +58,7 @@ function chatMessageTemplate(
         isOutgoing,
         isIncoming,
         isRead,
+        audioUrl: message.attachment?.url,
         statusLabel: isRead ? 'Прочитано' : 'Отправлено',
         mix: `chat-history__message chat-history__message_direction_${direction}`,
     });
@@ -307,15 +317,35 @@ export function initChatPanel(
         updateViewport();
     }
 
-    function appendFailedMessage(chatId: string, text: string, messageId: string) {
+    function findOutgoingMessage(messageId: string) {
+        return body.querySelector(`.chat-message[data-message-id="${CSS.escape(messageId)}"]`);
+    }
+
+    function updateOutgoingMessage(
+        chatId: string,
+        messageId: string,
+        { text, audioUrl, createdAt, isFailed }: OutgoingMessageView,
+    ) {
         if (!currentDetails || currentDetails.chat.chat_id !== chatId) return;
 
         const bubble = chatMessageHbs({
             text,
-            isFailed: true,
+            audioUrl,
+            timestamp: createdAt.toISOString(),
+            time: timeFormat.format(createdAt),
+            isOutgoing: true,
+            isPending: !isFailed,
+            isFailed,
             messageId,
             mix: 'chat-history__message chat-history__message_direction_out',
         });
+
+        const current = findOutgoingMessage(messageId);
+        if (current) {
+            current.outerHTML = bubble;
+            updateHistoryButtonVisibility();
+            return;
+        }
 
         const history = body.querySelector('.chat-history');
         if (history) {
@@ -330,11 +360,7 @@ export function initChatPanel(
 
     function appendMessage(chatId: string, message: ChatMessage, messageId?: string) {
         if (!panel.isConnected || !currentDetails || currentDetails.chat.chat_id !== chatId) return;
-        if (messageId) {
-            body.querySelector(
-                `.chat-message[data-message-id="${CSS.escape(messageId)}"]`,
-            )?.remove();
-        }
+        if (messageId) findOutgoingMessage(messageId)?.remove();
         if (renderedMessageIds.has(message.message_id)) return;
 
         const scrollToEnd =
@@ -343,10 +369,10 @@ export function initChatPanel(
         const history = body.querySelector('.chat-history');
 
         if (history) {
-            history.insertAdjacentHTML(
-                'beforeend',
-                chatMessageTemplate(message, userId, currentDetails.peer_last_read_seq),
-            );
+            const bubble = chatMessageTemplate(message, userId, currentDetails.peer_last_read_seq);
+            const firstOutgoing = history.querySelector('.chat-message[data-message-id]');
+            if (firstOutgoing) firstOutgoing.insertAdjacentHTML('beforebegin', bubble);
+            else history.insertAdjacentHTML('beforeend', bubble);
             renderedMessageIds.add(message.message_id);
         } else {
             updateChat({ details: { ...currentDetails, is_empty: false }, messages: [message] });
@@ -359,7 +385,7 @@ export function initChatPanel(
     return {
         updateChat,
         appendMessage,
-        appendFailedMessage,
+        updateOutgoingMessage,
         prependMessages,
         updateHistoryButton,
         updatePeerReadPosition,

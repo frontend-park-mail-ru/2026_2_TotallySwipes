@@ -55,6 +55,11 @@
     overflow-wrap: anywhere;
 }
 
+.chat-message__audio {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+}
+
 .chat-message__time {
     flex: none;
     color: v.$color-accent-lilac-ink;
@@ -63,6 +68,13 @@
 
 .chat-message__meta {
     display: contents;
+}
+
+.chat-message__meta_pending {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
 }
 
 .chat-message__timestamp {

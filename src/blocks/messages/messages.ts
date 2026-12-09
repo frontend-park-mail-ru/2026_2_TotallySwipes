@@ -5,6 +5,7 @@ import {
     getChats,
     getCurrentUser,
     NetworkError,
+    sendChatMedia,
     sendChatSeen,
 } from '../../api/api.js';
 import type {
@@ -17,7 +18,7 @@ import type { ChatSocket } from '../../api/chat-socket.js';
 import type { RouteParams, Router } from '../../router.js';
 import { getElement } from '../../utils/dom.js';
 import { pluralize } from '../../utils/format.js';
-import { chatTemplate, initChatPanel } from '../chat/chat.js';
+import { chatTemplate, initChatPanel, type MessagePayload } from '../chat/chat.js';
 import dialogListHbs from '../dialog-list/dialog-list.hbs';
 import { dialogRowTemplate } from '../dialog-row/dialog-row.js';
 import messagesHbs from './messages.hbs';
@@ -81,34 +82,41 @@ export function updateMessagesUnreadCount(count: number) {
 interface OutgoingMessage {
     chatId: string;
     messageId: string;
-    text: string;
-    status: 'sending' | 'failed' | 'retrying';
+    payload: MessagePayload;
+    createdAt: Date;
+    audioUrl?: string;
+    status: 'sending' | 'failed';
 }
 
 function createMessageSender(
     chatSocket: ChatSocket,
     onConfirmed: (chatId: string, message: ChatMessage, messageId: string) => void,
-    onFailed: (attempt: OutgoingMessage) => void,
+    onOutgoingChange: (attempt: OutgoingMessage) => void,
 ) {
     const outgoingMessages = new Map<string, OutgoingMessage>();
 
     function confirm(chatId: string, messageId: string) {
-        if (outgoingMessages.get(messageId)?.chatId !== chatId) return false;
+        const attempt = outgoingMessages.get(messageId);
+        if (!attempt || attempt.chatId !== chatId) return false;
 
+        if (attempt.audioUrl) URL.revokeObjectURL(attempt.audioUrl);
         return outgoingMessages.delete(messageId);
     }
 
     async function deliver(attempt: OutgoingMessage) {
-        const { chatId, messageId, text } = attempt;
+        const { chatId, messageId, payload } = attempt;
         let message: ChatMessage;
         try {
-            message = await chatSocket.sendText(chatId, text, messageId);
+            if (payload.type === 'text') {
+                message = await chatSocket.sendText(chatId, payload.text, messageId);
+            } else {
+                message = await sendChatMedia(chatId, payload.file, payload.type, messageId);
+            }
         } catch (error) {
             if (outgoingMessages.get(messageId) !== attempt) return;
 
-            const firstFailure = attempt.status === 'sending';
             attempt.status = 'failed';
-            if (firstFailure) onFailed(attempt);
+            onOutgoingChange(attempt);
             console.error('Не удалось отправить сообщение:', error);
             return;
         }
@@ -116,10 +124,18 @@ function createMessageSender(
         if (confirm(chatId, messageId)) onConfirmed(chatId, message, messageId);
     }
 
-    function send(chatId: string, text: string) {
+    function send(chatId: string, payload: MessagePayload) {
         const messageId = crypto.randomUUID();
-        const attempt: OutgoingMessage = { chatId, messageId, text, status: 'sending' };
+        const attempt: OutgoingMessage = {
+            chatId,
+            messageId,
+            payload,
+            createdAt: new Date(),
+            audioUrl: payload.type === 'voice' ? URL.createObjectURL(payload.file) : undefined,
+            status: 'sending',
+        };
         outgoingMessages.set(messageId, attempt);
+        onOutgoingChange(attempt);
         deliver(attempt);
     }
 
@@ -127,17 +143,23 @@ function createMessageSender(
         const attempt = outgoingMessages.get(messageId);
         if (!attempt || attempt.chatId !== chatId || attempt.status !== 'failed') return;
 
-        attempt.status = 'retrying';
+        attempt.status = 'sending';
+        onOutgoingChange(attempt);
         deliver(attempt);
     }
 
-    function getFailed(chatId: string) {
-        return [...outgoingMessages.values()].filter(
-            (attempt) => attempt.chatId === chatId && attempt.status !== 'sending',
-        );
+    function getOutgoing(chatId: string) {
+        return [...outgoingMessages.values()].filter((attempt) => attempt.chatId === chatId);
     }
 
-    return { send, retry, confirm, getFailed, clear: () => outgoingMessages.clear() };
+    function clear() {
+        for (const { audioUrl } of outgoingMessages.values()) {
+            if (audioUrl) URL.revokeObjectURL(audioUrl);
+        }
+        outgoingMessages.clear();
+    }
+
+    return { send, retry, confirm, getOutgoing, clear };
 }
 
 function createChatHistory(
@@ -448,7 +470,7 @@ function initChatSelection(
         (chatId) => chatId === readyChatId,
         panel.updatePeerReadPosition,
     );
-    const sender = createMessageSender(chatSocket, history.applyMessage, showFailedMessage);
+    const sender = createMessageSender(chatSocket, history.applyMessage, showOutgoingMessage);
 
     const unsubscribeMessages = chatSocket.subscribeToMessages((chatId, message, messageId) => {
         const ownMessageId = message.sender_id === userId ? messageId : undefined;
@@ -478,14 +500,27 @@ function initChatSelection(
 
             chatTextInput.value = '';
             updateComposerButtons();
-            sender.send(readyChatId, text);
+            sender.send(readyChatId, { type: 'text', text });
         },
         { signal: listeners.signal },
     );
 
-    function showFailedMessage({ chatId, text, messageId }: OutgoingMessage) {
-        if (chatId === readyChatId && page.isConnected)
-            panel.appendFailedMessage(chatId, text, messageId);
+    function showOutgoingMessage({
+        chatId,
+        payload,
+        messageId,
+        status,
+        createdAt,
+        audioUrl,
+    }: OutgoingMessage) {
+        if (chatId !== readyChatId || !page.isConnected) return;
+
+        panel.updateOutgoingMessage(chatId, messageId, {
+            text: payload.type === 'text' ? payload.text : undefined,
+            audioUrl,
+            createdAt,
+            isFailed: status === 'failed',
+        });
     }
 
     function retryMessage(messageId: string) {
@@ -542,7 +577,7 @@ function initChatSelection(
                 ...initial,
             });
             readyChatId = chatId;
-            for (const failed of sender.getFailed(chatId)) showFailedMessage(failed);
+            for (const attempt of sender.getOutgoing(chatId)) showOutgoingMessage(attempt);
             panel.checkVisibleRead();
             dialogList.markChatSeen(dialogList.getCard(chatId) ?? details.chat);
         } catch (error) {
