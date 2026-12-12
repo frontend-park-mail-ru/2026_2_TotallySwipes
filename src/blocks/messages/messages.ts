@@ -17,11 +17,12 @@ import type {
 import type { ChatSocket } from '../../api/chat-socket.js';
 import type { RouteParams, Router } from '../../router.js';
 import { getElement } from '../../utils/dom.js';
-import { pluralize } from '../../utils/format.js';
+import { formatAudioDuration, pluralize } from '../../utils/format.js';
 import { chatTemplate, initChatPanel, type MessagePayload } from '../chat/chat.js';
 import dialogListHbs from '../dialog-list/dialog-list.hbs';
 import { dialogRowTemplate } from '../dialog-row/dialog-row.js';
 import messagesHbs from './messages.hbs';
+import { createVoiceRecording } from './voice-messages.js';
 
 const updateSelectionByPage = new WeakMap<Element, (chatId: string | undefined) => void>();
 const HISTORY_RETRY_DELAY_MS = 2_000;
@@ -483,24 +484,98 @@ function initChatSelection(
     const chatTextInput = getElement<HTMLInputElement>(chatComposer, '.chat-composer__input');
     const sendButton = getElement<HTMLButtonElement>(chatComposer, '.chat-composer__send');
     const recordButton = getElement<HTMLButtonElement>(chatComposer, '.chat-composer__record');
+    const cancelButton = getElement<HTMLButtonElement>(chatComposer, '.chat-composer__cancel');
+    const recordingStatus = getElement(chatComposer, '.chat-composer__recording-status');
+    const recordingTime = getElement(chatComposer, '.chat-composer__recording-time');
+    const sendLabel = getElement(sendButton, '.chat-composer__send-label');
+    let recordingTimer: number | undefined;
+    const voice = createVoiceRecording(
+        updateComposerButtons,
+        () => page.isConnected && !listeners.signal.aborted,
+    );
+
+    function updateRecordingTime() {
+        recordingTime.textContent = formatAudioDuration(voice.elapsedSeconds());
+    }
+
+    function syncRecordingTimer() {
+        if (voice.isRecording() && !voice.isFinishing()) {
+            if (recordingTimer !== undefined) return;
+
+            updateRecordingTime();
+            recordingTimer = window.setInterval(updateRecordingTime, 250);
+        } else {
+            window.clearInterval(recordingTimer);
+            recordingTimer = undefined;
+        }
+    }
 
     function updateComposerButtons() {
         const hasText = chatTextInput.value.trim().length > 0;
-        sendButton.hidden = !hasText;
-        recordButton.hidden = hasText;
+        const isRecording = voice.isRecording();
+        const recordHadFocus = document.activeElement === recordButton;
+        const recordingControlHadFocus =
+            document.activeElement === cancelButton || document.activeElement === sendButton;
+        const wasRecording = chatComposer.classList.contains('chat-composer_recording');
+
+        chatComposer.classList.toggle('chat-composer_recording', isRecording);
+        chatTextInput.hidden = isRecording;
+        recordButton.hidden = isRecording || hasText;
+        recordButton.disabled =
+            !readyChatId || chatTextInput.disabled || voice.isRequestingMicrophone();
+        cancelButton.hidden = !isRecording;
+        recordingStatus.hidden = !isRecording;
+        sendButton.hidden = !isRecording && !hasText;
+        sendButton.disabled = voice.isFinishing();
+        sendButton.classList.toggle('button_icon-only', !isRecording);
+        sendLabel.hidden = !isRecording;
+        syncRecordingTimer();
+
+        if (
+            isRecording &&
+            !wasRecording &&
+            (recordHadFocus || document.activeElement === document.body)
+        ) {
+            cancelButton.focus();
+        }
+        if (wasRecording && !isRecording && recordingControlHadFocus && readyChatId) {
+            recordButton.focus();
+        }
     }
+
+    recordButton.addEventListener(
+        'click',
+        () => {
+            page.querySelectorAll<HTMLAudioElement>('.chat-message__audio').forEach((audio) => {
+                audio.pause();
+            });
+            if (!recordButton.disabled) voice.start();
+        },
+        { signal: listeners.signal },
+    );
+    cancelButton.addEventListener('click', voice.cancel, { signal: listeners.signal });
 
     chatTextInput.addEventListener('input', updateComposerButtons, { signal: listeners.signal });
     chatComposer.addEventListener(
         'submit',
         (event) => {
             event.preventDefault();
+            const chatId = readyChatId;
+            if (!chatId || chatTextInput.disabled) return;
+
+            if (voice.isRecording()) {
+                voice.finish((file, durationSeconds) =>
+                    sender.send(chatId, { type: 'voice', file, durationSeconds }),
+                );
+                return;
+            }
+
             const text = chatTextInput.value;
-            if (!readyChatId || chatTextInput.disabled || !text.trim()) return;
+            if (!text.trim()) return;
 
             chatTextInput.value = '';
             updateComposerButtons();
-            sender.send(readyChatId, { type: 'text', text });
+            sender.send(chatId, { type: 'text', text });
         },
         { signal: listeners.signal },
     );
@@ -518,6 +593,7 @@ function initChatSelection(
         panel.updateOutgoingMessage(chatId, messageId, {
             text: payload.type === 'text' ? payload.text : undefined,
             audioUrl,
+            durationSeconds: payload.type === 'voice' ? payload.durationSeconds : undefined,
             createdAt,
             isFailed: status === 'failed',
         });
@@ -539,6 +615,7 @@ function initChatSelection(
     async function selectChat(chatId: string | undefined) {
         const version = ++selectionVersion;
         readyChatId = undefined;
+        voice.cancel();
         activeChatId = chatId;
         dialogList.select(chatId);
         history.select(chatId);
@@ -577,6 +654,7 @@ function initChatSelection(
                 ...initial,
             });
             readyChatId = chatId;
+            updateComposerButtons();
             for (const attempt of sender.getOutgoing(chatId)) showOutgoingMessage(attempt);
             panel.checkVisibleRead();
             dialogList.markChatSeen(dialogList.getCard(chatId) ?? details.chat);
@@ -597,10 +675,12 @@ function initChatSelection(
     function unsubscribe() {
         selectionVersion++;
         readyChatId = undefined;
+        voice.cancel();
         history.select(undefined);
         sender.clear();
         unsubscribeMessages();
         reads.unsubscribe();
+        window.clearInterval(recordingTimer);
         listeners.abort();
         panel.dispose();
     }

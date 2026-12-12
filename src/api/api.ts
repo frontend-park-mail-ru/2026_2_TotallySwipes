@@ -643,6 +643,15 @@ export function getChatMedia(chatId: string, messageId: string): Promise<void> {
     );
 }
 
+export function resolveChatMediaUrl(url: string): string {
+    try {
+        const apiUrl = new URL(API_URL || '/', location.origin);
+        return new URL(url, apiUrl).href;
+    } catch {
+        return url;
+    }
+}
+
 export function sendChatMedia(
     chatId: string,
     file: Blob,
