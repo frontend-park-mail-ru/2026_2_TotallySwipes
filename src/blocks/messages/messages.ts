@@ -486,6 +486,7 @@ function initChatSelection(
     const recordButton = getElement<HTMLButtonElement>(chatComposer, '.chat-composer__record');
     const cancelButton = getElement<HTMLButtonElement>(chatComposer, '.chat-composer__cancel');
     const recordingStatus = getElement(chatComposer, '.chat-composer__recording-status');
+    const recordingLabel = getElement(recordingStatus, '.chat-composer__recording-label');
     const recordingTime = getElement(chatComposer, '.chat-composer__recording-time');
     const sendLabel = getElement(sendButton, '.chat-composer__send-label');
     let recordingTimer: number | undefined;
@@ -498,12 +499,10 @@ function initChatSelection(
         recordingTime.textContent = formatAudioDuration(voice.elapsedSeconds());
     }
 
-    function syncRecordingTimer() {
-        if (voice.isRecording() && !voice.isFinishing()) {
-            if (recordingTimer !== undefined) return;
-
-            updateRecordingTime();
-            recordingTimer = window.setInterval(updateRecordingTime, 250);
+    function syncRecordingTimer(isRecording: boolean) {
+        updateRecordingTime();
+        if (isRecording) {
+            recordingTimer ??= window.setInterval(updateRecordingTime, 250);
         } else {
             window.clearInterval(recordingTimer);
             recordingTimer = undefined;
@@ -512,33 +511,39 @@ function initChatSelection(
 
     function updateComposerButtons() {
         const hasText = chatTextInput.value.trim().length > 0;
-        const isRecording = voice.isRecording();
+        const hasVoiceMessage = voice.hasVoiceMessage();
+        const isFinishing = voice.isFinishing();
+        const isReady = voice.isReady();
+        const isRecording = hasVoiceMessage && !isFinishing && !isReady;
         const recordHadFocus = document.activeElement === recordButton;
         const recordingControlHadFocus =
             document.activeElement === cancelButton || document.activeElement === sendButton;
-        const wasRecording = chatComposer.classList.contains('chat-composer_recording');
+        const hadVoiceMessage = chatComposer.classList.contains('chat-composer_recording');
 
-        chatComposer.classList.toggle('chat-composer_recording', isRecording);
-        chatTextInput.hidden = isRecording;
-        recordButton.hidden = isRecording || hasText;
+        chatComposer.classList.toggle('chat-composer_recording', hasVoiceMessage);
+        chatTextInput.hidden = hasVoiceMessage;
+        recordButton.hidden = hasVoiceMessage || hasText;
         recordButton.disabled =
             !readyChatId || chatTextInput.disabled || voice.isRequestingMicrophone();
-        cancelButton.hidden = !isRecording;
-        recordingStatus.hidden = !isRecording;
-        sendButton.hidden = !isRecording && !hasText;
-        sendButton.disabled = voice.isFinishing();
-        sendButton.classList.toggle('button_icon-only', !isRecording);
-        sendLabel.hidden = !isRecording;
-        syncRecordingTimer();
+        cancelButton.hidden = !hasVoiceMessage;
+        recordingStatus.hidden = !hasVoiceMessage;
+        recordingStatus.toggleAttribute('data-recording', isRecording);
+        const status = isReady ? 'Запись готова' : isFinishing ? 'Подготовка…' : 'Идёт запись';
+        if (recordingLabel.textContent !== status) recordingLabel.textContent = status;
+        sendButton.hidden = !hasVoiceMessage && !hasText;
+        sendButton.disabled = isFinishing;
+        sendButton.classList.toggle('button_icon-only', !hasVoiceMessage);
+        sendLabel.hidden = !hasVoiceMessage;
+        syncRecordingTimer(isRecording);
 
         if (
-            isRecording &&
-            !wasRecording &&
+            hasVoiceMessage &&
+            !hadVoiceMessage &&
             (recordHadFocus || document.activeElement === document.body)
         ) {
             cancelButton.focus();
         }
-        if (wasRecording && !isRecording && recordingControlHadFocus && readyChatId) {
+        if (hadVoiceMessage && !hasVoiceMessage && recordingControlHadFocus && readyChatId) {
             recordButton.focus();
         }
     }
@@ -563,7 +568,7 @@ function initChatSelection(
             const chatId = readyChatId;
             if (!chatId || chatTextInput.disabled) return;
 
-            if (voice.isRecording()) {
+            if (voice.hasVoiceMessage()) {
                 voice.finish((file, durationSeconds) =>
                     sender.send(chatId, { type: 'voice', file, durationSeconds }),
                 );

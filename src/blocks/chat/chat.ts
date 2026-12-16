@@ -172,6 +172,7 @@ export function initChatPanel(
     let currentDetails: ChatDetails | undefined;
     let hasOlderMessages = false;
     let renderedMessageIds = new Set<string>();
+    let playingAudio: HTMLAudioElement | undefined;
 
     function checkVisibleRead() {
         if (!currentDetails || !panel.isConnected || document.hidden || listeners.signal.aborted)
@@ -236,6 +237,8 @@ export function initChatPanel(
             if (voice) {
                 const audio = getElement<HTMLAudioElement>(voice, '.chat-message__audio');
                 if (audio.paused) {
+                    if (playingAudio !== audio) playingAudio?.pause();
+                    playingAudio = audio;
                     const errorLabel = getElement(voice, '.chat-message__audio-error');
                     errorLabel.hidden = true;
                     audio.play().catch((error: DOMException) => {
@@ -288,6 +291,7 @@ export function initChatPanel(
     }
 
     function dispose() {
+        playingAudio?.pause();
         listeners.abort();
     }
 

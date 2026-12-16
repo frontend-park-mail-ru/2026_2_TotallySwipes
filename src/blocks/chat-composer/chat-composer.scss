@@ -78,7 +78,7 @@
     color: v.$color-text-primary;
 }
 
-.chat-composer__recording-status::before {
+.chat-composer__recording-status[data-recording]::before {
     content: '';
     flex: none;
     width: 12px;
