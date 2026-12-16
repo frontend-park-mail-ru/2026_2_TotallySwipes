@@ -1,6 +1,7 @@
 import type {
     AuthResponse,
     ChatDetails,
+    ChatMessage,
     ChatMessagesPage,
     ChatMessagesParams,
     ChatsResponse,
@@ -633,6 +634,38 @@ export function getChatMessages(
 ): Promise<ChatMessagesPage> {
     return request<ChatMessagesPage>(`/chats/${encodeURIComponent(chatId)}/messages`, {
         query: { limit, before_seq, after_seq },
+    });
+}
+
+export function getChatMedia(chatId: string, messageId: string): Promise<void> {
+    return request<void>(
+        `/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}/media`,
+    );
+}
+
+export function resolveChatMediaUrl(url: string): string {
+    try {
+        const apiUrl = new URL(API_URL || '/', location.origin);
+        return new URL(url, apiUrl).href;
+    } catch {
+        return url;
+    }
+}
+
+export function sendChatMedia(
+    chatId: string,
+    file: Blob,
+    type: 'voice' | 'video_note',
+    clientMessageId: string,
+): Promise<ChatMessage> {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('type', type);
+    form.append('client_message_id', clientMessageId);
+
+    return request<ChatMessage>(`/chats/${encodeURIComponent(chatId)}/messages/media`, {
+        method: 'POST',
+        body: form,
     });
 }
 

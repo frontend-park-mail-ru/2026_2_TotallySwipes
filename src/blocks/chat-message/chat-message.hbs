@@ -1,17 +1,47 @@
-<div class="chat-message{{#if mix}} {{mix}}{{/if}}"{{#if seq}} data-seq="{{seq}}"{{/if}}{{#if isIncoming}} data-incoming{{/if}} {{#if isFailed}}{{#if messageId}} data-message-id="{{messageId}}" {{/if}}{{/if}}>
-    <div class="chat-message__bubble{{#if isFailed}} chat-message__bubble_state_failed{{else}} chat-message__bubble_direction_{{#if isOutgoing}}out{{else}}in{{/if}}{{/if}}">
-        <p class="chat-message__body">{{text}}</p>
-        {{#if isFailed}}
-            {{#if time}}
-                <span class="chat-message__time">{{time}}</span>
-            {{/if}}
-        {{else}}
-            <div class="chat-message__meta">
-                <time class="chat-message__time chat-message__timestamp{{#if isOutgoing}} chat-message__timestamp_out{{/if}}" datetime="{{timestamp}}">{{time}}</time>
-                {{#if isOutgoing}}
-                    <span class="chat-message__status{{#if isRead}} chat-message__status_read{{/if}}" role="img" aria-label="{{statusLabel}}"></span>
-                {{/if}}
+<div class="chat-message{{#if audioUrl}} chat-message_voice{{/if}}{{#if mix}} {{mix}}{{/if}}"{{#if seq}} data-seq="{{seq}}"{{/if}}{{#if isIncoming}} data-incoming{{/if}}{{#if messageId}} data-message-id="{{messageId}}"{{/if}}>
+    <div class="chat-message__bubble{{#if audioUrl}} chat-message__bubble_voice{{#if isPending}} chat-message__bubble_state_pending{{/if}}{{/if}}{{#if isFailed}} chat-message__bubble_state_failed{{else}} chat-message__bubble_direction_{{#if isOutgoing}}out{{else}}in{{/if}}{{/if}}">
+        {{#if audioUrl}}
+            <audio class="chat-message__audio" src="{{audioUrl}}" preload="none" hidden{{#if durationSeconds}} data-duration="{{durationSeconds}}"{{/if}}></audio>
+            <button class="chat-message__play" type="button" aria-label="Воспроизвести голосовое сообщение"></button>
+            <div class="chat-message__voice-controls">
+                <progress class="chat-message__progress" value="0" max="1" aria-label="Ход воспроизведения"></progress>
+                <div class="chat-message__voice-details">
+                    <span class="chat-message__voice-length">
+                        <span class="chat-message__duration">{{duration}}</span>
+                        {{#if isIncoming}}
+                            <span class="chat-message__unplayed" role="img" aria-label="Не прослушано"></span>
+                        {{/if}}
+                    </span>
+                    <span class="chat-message__voice-meta">
+                        <time class="chat-message__voice-time{{#if isOutgoing}} chat-message__timestamp_out{{/if}}" datetime="{{timestamp}}">{{time}}</time>
+                        {{#if isPending}}
+                            <span class="chat-message__pending-icon" aria-hidden="true"></span>
+                            <span>Отправляется</span>
+                        {{else if isOutgoing}}
+                            {{#unless isFailed}}
+                                <span class="chat-message__status{{#if isRead}} chat-message__status_read{{/if}}" role="img" aria-label="{{statusLabel}}"></span>
+                            {{/unless}}
+                        {{/if}}
+                    </span>
+                </div>
+                <span class="chat-message__audio-error" role="status" hidden>Запись недоступна</span>
             </div>
+        {{else}}
+            <p class="chat-message__body">{{text}}</p>
+            {{#if isFailed}}
+                {{#if time}}
+                    <span class="chat-message__time">{{time}}</span>
+                {{/if}}
+            {{else}}
+                <div class="chat-message__meta{{#if isPending}} chat-message__meta_pending{{/if}}">
+                    <time class="chat-message__time{{#unless isPending}} chat-message__timestamp{{#if isOutgoing}} chat-message__timestamp_out{{/if}}{{/unless}}" datetime="{{timestamp}}">{{time}}</time>
+                    {{#if isPending}}
+                        <span class="chat-message__time">Отправляется</span>
+                    {{else if isOutgoing}}
+                        <span class="chat-message__status{{#if isRead}} chat-message__status_read{{/if}}" role="img" aria-label="{{statusLabel}}"></span>
+                    {{/if}}
+                </div>
+            {{/if}}
         {{/if}}
     </div>
     {{#if isFailed}}

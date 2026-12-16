@@ -3,7 +3,16 @@
     <button class="button button_view_plain button_size_l button_icon-only chat-composer__record" type="button" aria-label="Записать голосовое" disabled>
         <img class="button__icon chat-composer__icon" src="/icons/microphone.svg" alt="" width="20" height="20">
     </button>
+    <button class="button button_view_outline button_size_l chat-composer__cancel" type="button" hidden>
+        <img class="button__icon chat-composer__icon" src="/icons/trash.svg" alt="" width="20" height="20">
+        <span class="button__text">Отменить</span>
+    </button>
+    <div class="chat-composer__recording-status" hidden>
+        <span class="chat-composer__recording-label" role="status">Идёт запись</span>
+        <span class="chat-composer__recording-time">0:00</span>
+    </div>
     <button class="button button_view_primary button_size_l button_icon-only chat-composer__send" type="submit" aria-label="Отправить сообщение" hidden>
         <img class="button__icon chat-composer__icon" src="/icons/arrow-up.svg" alt="" width="20" height="20">
+        <span class="button__text chat-composer__send-label" hidden>Отправить</span>
     </button>
 </form>

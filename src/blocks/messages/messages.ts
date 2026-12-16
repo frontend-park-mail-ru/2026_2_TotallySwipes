@@ -5,6 +5,7 @@ import {
     getChats,
     getCurrentUser,
     NetworkError,
+    sendChatMedia,
     sendChatSeen,
 } from '../../api/api.js';
 import type {
@@ -16,11 +17,12 @@ import type {
 import type { ChatSocket } from '../../api/chat-socket.js';
 import type { RouteParams, Router } from '../../router.js';
 import { getElement } from '../../utils/dom.js';
-import { pluralize } from '../../utils/format.js';
-import { chatTemplate, initChatPanel } from '../chat/chat.js';
+import { formatAudioDuration, pluralize } from '../../utils/format.js';
+import { chatTemplate, initChatPanel, type MessagePayload } from '../chat/chat.js';
 import dialogListHbs from '../dialog-list/dialog-list.hbs';
 import { dialogRowTemplate } from '../dialog-row/dialog-row.js';
 import messagesHbs from './messages.hbs';
+import { createVoiceRecording } from './voice-messages.js';
 
 const updateSelectionByPage = new WeakMap<Element, (chatId: string | undefined) => void>();
 const HISTORY_RETRY_DELAY_MS = 2_000;
@@ -81,34 +83,41 @@ export function updateMessagesUnreadCount(count: number) {
 interface OutgoingMessage {
     chatId: string;
     messageId: string;
-    text: string;
-    status: 'sending' | 'failed' | 'retrying';
+    payload: MessagePayload;
+    createdAt: Date;
+    audioUrl?: string;
+    status: 'sending' | 'failed';
 }
 
 function createMessageSender(
     chatSocket: ChatSocket,
     onConfirmed: (chatId: string, message: ChatMessage, messageId: string) => void,
-    onFailed: (attempt: OutgoingMessage) => void,
+    onOutgoingChange: (attempt: OutgoingMessage) => void,
 ) {
     const outgoingMessages = new Map<string, OutgoingMessage>();
 
     function confirm(chatId: string, messageId: string) {
-        if (outgoingMessages.get(messageId)?.chatId !== chatId) return false;
+        const attempt = outgoingMessages.get(messageId);
+        if (!attempt || attempt.chatId !== chatId) return false;
 
+        if (attempt.audioUrl) URL.revokeObjectURL(attempt.audioUrl);
         return outgoingMessages.delete(messageId);
     }
 
     async function deliver(attempt: OutgoingMessage) {
-        const { chatId, messageId, text } = attempt;
+        const { chatId, messageId, payload } = attempt;
         let message: ChatMessage;
         try {
-            message = await chatSocket.sendText(chatId, text, messageId);
+            if (payload.type === 'text') {
+                message = await chatSocket.sendText(chatId, payload.text, messageId);
+            } else {
+                message = await sendChatMedia(chatId, payload.file, payload.type, messageId);
+            }
         } catch (error) {
             if (outgoingMessages.get(messageId) !== attempt) return;
 
-            const firstFailure = attempt.status === 'sending';
             attempt.status = 'failed';
-            if (firstFailure) onFailed(attempt);
+            onOutgoingChange(attempt);
             console.error('Не удалось отправить сообщение:', error);
             return;
         }
@@ -116,10 +125,18 @@ function createMessageSender(
         if (confirm(chatId, messageId)) onConfirmed(chatId, message, messageId);
     }
 
-    function send(chatId: string, text: string) {
+    function send(chatId: string, payload: MessagePayload) {
         const messageId = crypto.randomUUID();
-        const attempt: OutgoingMessage = { chatId, messageId, text, status: 'sending' };
+        const attempt: OutgoingMessage = {
+            chatId,
+            messageId,
+            payload,
+            createdAt: new Date(),
+            audioUrl: payload.type === 'voice' ? URL.createObjectURL(payload.file) : undefined,
+            status: 'sending',
+        };
         outgoingMessages.set(messageId, attempt);
+        onOutgoingChange(attempt);
         deliver(attempt);
     }
 
@@ -127,17 +144,23 @@ function createMessageSender(
         const attempt = outgoingMessages.get(messageId);
         if (!attempt || attempt.chatId !== chatId || attempt.status !== 'failed') return;
 
-        attempt.status = 'retrying';
+        attempt.status = 'sending';
+        onOutgoingChange(attempt);
         deliver(attempt);
     }
 
-    function getFailed(chatId: string) {
-        return [...outgoingMessages.values()].filter(
-            (attempt) => attempt.chatId === chatId && attempt.status !== 'sending',
-        );
+    function getOutgoing(chatId: string) {
+        return [...outgoingMessages.values()].filter((attempt) => attempt.chatId === chatId);
     }
 
-    return { send, retry, confirm, getFailed, clear: () => outgoingMessages.clear() };
+    function clear() {
+        for (const { audioUrl } of outgoingMessages.values()) {
+            if (audioUrl) URL.revokeObjectURL(audioUrl);
+        }
+        outgoingMessages.clear();
+    }
+
+    return { send, retry, confirm, getOutgoing, clear };
 }
 
 function createChatHistory(
@@ -448,7 +471,7 @@ function initChatSelection(
         (chatId) => chatId === readyChatId,
         panel.updatePeerReadPosition,
     );
-    const sender = createMessageSender(chatSocket, history.applyMessage, showFailedMessage);
+    const sender = createMessageSender(chatSocket, history.applyMessage, showOutgoingMessage);
 
     const unsubscribeMessages = chatSocket.subscribeToMessages((chatId, message, messageId) => {
         const ownMessageId = message.sender_id === userId ? messageId : undefined;
@@ -461,31 +484,124 @@ function initChatSelection(
     const chatTextInput = getElement<HTMLInputElement>(chatComposer, '.chat-composer__input');
     const sendButton = getElement<HTMLButtonElement>(chatComposer, '.chat-composer__send');
     const recordButton = getElement<HTMLButtonElement>(chatComposer, '.chat-composer__record');
+    const cancelButton = getElement<HTMLButtonElement>(chatComposer, '.chat-composer__cancel');
+    const recordingStatus = getElement(chatComposer, '.chat-composer__recording-status');
+    const recordingLabel = getElement(recordingStatus, '.chat-composer__recording-label');
+    const recordingTime = getElement(chatComposer, '.chat-composer__recording-time');
+    const sendLabel = getElement(sendButton, '.chat-composer__send-label');
+    let recordingTimer: number | undefined;
+    const voice = createVoiceRecording(
+        updateComposerButtons,
+        () => page.isConnected && !listeners.signal.aborted,
+    );
+
+    function updateRecordingTime() {
+        recordingTime.textContent = formatAudioDuration(voice.elapsedSeconds());
+    }
+
+    function syncRecordingTimer(isRecording: boolean) {
+        updateRecordingTime();
+        if (isRecording) {
+            recordingTimer ??= window.setInterval(updateRecordingTime, 250);
+        } else {
+            window.clearInterval(recordingTimer);
+            recordingTimer = undefined;
+        }
+    }
 
     function updateComposerButtons() {
         const hasText = chatTextInput.value.trim().length > 0;
-        sendButton.hidden = !hasText;
-        recordButton.hidden = hasText;
+        const hasVoiceMessage = voice.hasVoiceMessage();
+        const isFinishing = voice.isFinishing();
+        const isReady = voice.isReady();
+        const isRecording = hasVoiceMessage && !isFinishing && !isReady;
+        const recordHadFocus = document.activeElement === recordButton;
+        const recordingControlHadFocus =
+            document.activeElement === cancelButton || document.activeElement === sendButton;
+        const hadVoiceMessage = chatComposer.classList.contains('chat-composer_recording');
+
+        chatComposer.classList.toggle('chat-composer_recording', hasVoiceMessage);
+        chatTextInput.hidden = hasVoiceMessage;
+        recordButton.hidden = hasVoiceMessage || hasText;
+        recordButton.disabled =
+            !readyChatId || chatTextInput.disabled || voice.isRequestingMicrophone();
+        cancelButton.hidden = !hasVoiceMessage;
+        recordingStatus.hidden = !hasVoiceMessage;
+        recordingStatus.toggleAttribute('data-recording', isRecording);
+        const status = isReady ? 'Запись готова' : isFinishing ? 'Подготовка…' : 'Идёт запись';
+        if (recordingLabel.textContent !== status) recordingLabel.textContent = status;
+        sendButton.hidden = !hasVoiceMessage && !hasText;
+        sendButton.disabled = isFinishing;
+        sendButton.classList.toggle('button_icon-only', !hasVoiceMessage);
+        sendLabel.hidden = !hasVoiceMessage;
+        syncRecordingTimer(isRecording);
+
+        if (
+            hasVoiceMessage &&
+            !hadVoiceMessage &&
+            (recordHadFocus || document.activeElement === document.body)
+        ) {
+            cancelButton.focus();
+        }
+        if (hadVoiceMessage && !hasVoiceMessage && recordingControlHadFocus && readyChatId) {
+            recordButton.focus();
+        }
     }
+
+    recordButton.addEventListener(
+        'click',
+        () => {
+            page.querySelectorAll<HTMLAudioElement>('.chat-message__audio').forEach((audio) => {
+                audio.pause();
+            });
+            if (!recordButton.disabled) voice.start();
+        },
+        { signal: listeners.signal },
+    );
+    cancelButton.addEventListener('click', voice.cancel, { signal: listeners.signal });
 
     chatTextInput.addEventListener('input', updateComposerButtons, { signal: listeners.signal });
     chatComposer.addEventListener(
         'submit',
         (event) => {
             event.preventDefault();
+            const chatId = readyChatId;
+            if (!chatId || chatTextInput.disabled) return;
+
+            if (voice.hasVoiceMessage()) {
+                voice.finish((file, durationSeconds) =>
+                    sender.send(chatId, { type: 'voice', file, durationSeconds }),
+                );
+                return;
+            }
+
             const text = chatTextInput.value;
-            if (!readyChatId || chatTextInput.disabled || !text.trim()) return;
+            if (!text.trim()) return;
 
             chatTextInput.value = '';
             updateComposerButtons();
-            sender.send(readyChatId, text);
+            sender.send(chatId, { type: 'text', text });
         },
         { signal: listeners.signal },
     );
 
-    function showFailedMessage({ chatId, text, messageId }: OutgoingMessage) {
-        if (chatId === readyChatId && page.isConnected)
-            panel.appendFailedMessage(chatId, text, messageId);
+    function showOutgoingMessage({
+        chatId,
+        payload,
+        messageId,
+        status,
+        createdAt,
+        audioUrl,
+    }: OutgoingMessage) {
+        if (chatId !== readyChatId || !page.isConnected) return;
+
+        panel.updateOutgoingMessage(chatId, messageId, {
+            text: payload.type === 'text' ? payload.text : undefined,
+            audioUrl,
+            durationSeconds: payload.type === 'voice' ? payload.durationSeconds : undefined,
+            createdAt,
+            isFailed: status === 'failed',
+        });
     }
 
     function retryMessage(messageId: string) {
@@ -504,6 +620,7 @@ function initChatSelection(
     async function selectChat(chatId: string | undefined) {
         const version = ++selectionVersion;
         readyChatId = undefined;
+        voice.cancel();
         activeChatId = chatId;
         dialogList.select(chatId);
         history.select(chatId);
@@ -542,7 +659,8 @@ function initChatSelection(
                 ...initial,
             });
             readyChatId = chatId;
-            for (const failed of sender.getFailed(chatId)) showFailedMessage(failed);
+            updateComposerButtons();
+            for (const attempt of sender.getOutgoing(chatId)) showOutgoingMessage(attempt);
             panel.checkVisibleRead();
             dialogList.markChatSeen(dialogList.getCard(chatId) ?? details.chat);
         } catch (error) {
@@ -562,10 +680,12 @@ function initChatSelection(
     function unsubscribe() {
         selectionVersion++;
         readyChatId = undefined;
+        voice.cancel();
         history.select(undefined);
         sender.clear();
         unsubscribeMessages();
         reads.unsubscribe();
+        window.clearInterval(recordingTimer);
         listeners.abort();
         panel.dispose();
     }
