@@ -12,6 +12,7 @@ interface MessageCreatedData {
     message: ChatMessage;
 }
 
+type MatchNotificationHandler = () => void;
 type MessageCreatedHandler = (chatId: string, message: ChatMessage, messageId?: string) => void;
 type ChatUpdatedHandler = (card: ChatCard) => void;
 type ChatReadHandler = (position: ChatReadPosition) => void;
@@ -31,6 +32,7 @@ type ChatSocketPacket =
     | { type: 'chat.created' | 'chat.updated'; data?: ChatCard }
     | { type: 'chat.read.updated'; data?: ChatReadPosition }
     | { type: 'chats.summary.updated'; data?: ChatSummary }
+    | { type: 'match.created'; data?: CommandResultData }
     | { type: 'command.result'; request_id: string; data?: CommandResultData }
     | CommandErrorPacket;
 
@@ -61,6 +63,7 @@ export function createChatSocket(chatSummaryHandler: ChatSummaryHandler) {
     let messageHandler: MessageCreatedHandler | undefined;
     let chatUpdatedHandler: ChatUpdatedHandler | undefined;
     let chatReadHandler: ChatReadHandler | undefined;
+    let matchNotificationHandler: MatchNotificationHandler | undefined;
     const pendingCommands = new Map<string, PendingCommand>();
     const reconnectHandlers = new Set<() => void>();
 
@@ -103,6 +106,14 @@ export function createChatSocket(chatSummaryHandler: ChatSummaryHandler) {
 
         return () => {
             if (chatReadHandler === handler) chatReadHandler = undefined;
+        };
+    }
+
+    function subscribeToMatchNotifications(handler: MatchNotificationHandler) {
+        matchNotificationHandler = handler;
+
+        return () => {
+            if (matchNotificationHandler === handler) matchNotificationHandler = undefined;
         };
     }
 
@@ -252,6 +263,13 @@ export function createChatSocket(chatSummaryHandler: ChatSummaryHandler) {
                     break;
                 }
 
+                case 'match.created': {
+                    if (matchNotificationHandler) {
+                        matchNotificationHandler();
+                    }
+                    break;
+                }
+
                 case 'command.result': {
                     if (typeof packet.request_id !== 'string') return;
 
@@ -387,6 +405,7 @@ export function createChatSocket(chatSummaryHandler: ChatSummaryHandler) {
         subscribeToChatUpdates,
         subscribeToReadUpdates,
         subscribeToReconnect,
+        subscribeToMatchNotifications,
     };
 }
 

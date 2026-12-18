@@ -9,6 +9,11 @@
     background: v.$color-surface;
 }
 
+.chat-composer_recording {
+    display: grid;
+    grid-template-columns: minmax(116px, 156px) minmax(max-content, 1fr) minmax(120px, 160px);
+}
+
 .chat-composer__input {
     flex: 1;
     min-width: 0;
@@ -36,25 +41,73 @@
     outline-offset: -1px;
 }
 
-.chat-composer__record {
-    flex: none;
-}
-
-.chat-composer__record[hidden] {
-    display: none;
-}
-
+.chat-composer__record,
+.chat-composer__cancel,
 .chat-composer__send {
     flex: none;
 }
 
-.chat-composer__send[hidden] {
+.chat-composer__cancel,
+.chat-composer__send {
+    justify-content: center;
+    padding-inline: 8px;
+}
+
+.chat-composer__cancel {
+    border: 1.5px solid v.$color-border-strong;
+    color: v.$color-text-primary;
+}
+
+.chat-composer__input[hidden],
+.chat-composer__record[hidden],
+.chat-composer__cancel[hidden],
+.chat-composer__send[hidden],
+.chat-composer__recording-status[hidden] {
     display: none;
+}
+
+.chat-composer__recording-status {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    min-height: 48px;
+    padding-inline: 16px;
+    border-radius: 12px;
+    background: v.$color-error-bg;
+    color: v.$color-text-primary;
+}
+
+.chat-composer__recording-status[data-recording]::before {
+    content: '';
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: v.$color-error-default;
+}
+
+.chat-composer__recording-label {
+    @include v.text-style('caption-13-regular');
+}
+
+.chat-composer__recording-time {
+    margin-inline-start: auto;
+    color: v.$color-error-default;
+    @include v.text-style('body-16-semibold');
+    font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: v.$breakpoint-mobile) {
     .chat-composer {
         padding: 12px 16px calc(12px + var(--layout-safe-area-bottom, 0px));
+    }
+
+    .chat-composer_recording {
+        --chat-composer-icon-size: 16px;
+
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        row-gap: 12px;
     }
 
     .chat-composer__record {
@@ -63,7 +116,24 @@
     }
 
     .chat-composer__icon {
-        width: 24px;
-        height: 24px;
+        width: var(--chat-composer-icon-size, 24px);
+        height: var(--chat-composer-icon-size, 24px);
+    }
+
+    .chat-composer__recording-status {
+        grid-column: 1 / -1;
+        grid-row: 1;
+        gap: 8px;
+        border: 1.5px solid v.$color-border-strong;
+        background: v.$color-surface;
+    }
+
+    .chat-composer__recording-label {
+        @include v.text-style('body-16-semibold');
+    }
+
+    .chat-composer__recording-time {
+        color: v.$color-text-primary;
+        @include v.text-style('body-16-regular');
     }
 }

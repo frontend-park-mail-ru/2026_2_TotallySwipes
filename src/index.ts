@@ -28,6 +28,7 @@ import {
 } from './blocks/messages/messages.js';
 import { createChatSocket } from './api/chat-socket.js';
 import { createChatSummary } from './chat-summary.js';
+import { showMatchNotification } from './blocks/match-notification/match-notification.js';
 import { updateSidebarUnreadCount } from './blocks/sidebar/sidebar.js';
 import { refreshRuntimeConfig, startRuntimeConfig, stopRuntimeConfig } from './runtime-config.js';
 
@@ -68,6 +69,7 @@ function startApp() {
     chatSocket.subscribeToReconnect(() => {
         refreshChatSummary();
     });
+    chatSocket.subscribeToMatchNotifications(showMatchNotification);
     let unsubscribeFromMessages: (() => void) | undefined;
     let disposeProfileEdit: (() => void) | undefined;
 
