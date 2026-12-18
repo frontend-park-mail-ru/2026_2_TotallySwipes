@@ -434,3 +434,7 @@ export interface PlaceSearchResultParams {
     searchId: uuid;
     likedEventIds: number[];
 }
+
+export interface MatchCreatedData {
+    match_id: number;
+}
