@@ -12,6 +12,7 @@ import type {
     SearchFilter,
     SendReportRequest,
     Sex,
+    SuperlikesBalance,
     TagKey,
     TestResult,
     UpdateProfileRequest,
@@ -980,6 +981,10 @@ export const MOCK_ROUTES: Record<string, MockRoute> = {
     'POST /api/v1/location/me/preview': previewLocation,
     'PUT /api/v1/location/me': confirmLocation,
     'GET /api/v1/feed': feedPage,
+    'GET /api/v1/superlikes/me': {
+        status: 200,
+        body: { balance: 2, version: 1 } satisfies SuperlikesBalance,
+    },
     'POST /api/v1/feed/swipe': {
         status: 204,
     },

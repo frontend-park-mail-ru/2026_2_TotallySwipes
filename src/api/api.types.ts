@@ -164,6 +164,11 @@ export interface FeedPage {
     next_cursor: Cursor | null;
 }
 
+export interface SuperlikesBalance {
+    balance: number;
+    version: number;
+}
+
 export type SwipeAction = 'like' | 'dislike' | 'super';
 
 export interface SwipeRequest {

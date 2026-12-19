@@ -26,6 +26,7 @@ import type {
     ProfileShort,
     SearchFilter,
     SendReportRequest,
+    SuperlikesBalance,
     SwipeAction,
     TestAnswer,
     TestResult,
@@ -533,6 +534,10 @@ export function getClientConfig(signal?: AbortSignal): Promise<ClientConfig> {
  */
 export function getFeed({ limit = 10, cursor }: FeedParams = {}): Promise<FeedPage> {
     return request<FeedPage>('/feed', { query: { limit, cursor } });
+}
+
+export function getSuperlikesBalance(): Promise<SuperlikesBalance> {
+    return request<SuperlikesBalance>('/superlikes/me');
 }
 
 /**
