@@ -26,8 +26,9 @@ import {
     updateMessagesPage,
     updateMessagesUnreadCount,
 } from './blocks/messages/messages.js';
-import { createChatSocket } from './api/chat-socket.js';
+import { createAppSocket } from './api/chat-socket.js';
 import { createChatSummary } from './chat-summary.js';
+import { createSuperlikesBalance } from './superlikes.js';
 import { showMatchNotification } from './blocks/match-notification/match-notification.js';
 import { updateSidebarUnreadCount } from './blocks/sidebar/sidebar.js';
 import { refreshRuntimeConfig, startRuntimeConfig, stopRuntimeConfig } from './runtime-config.js';
@@ -56,6 +57,7 @@ function startApp() {
     const router = new Router(root);
 
     const chatSummary = createChatSummary();
+    const superlikesBalance = createSuperlikesBalance();
     let summaryRequestVersion = 0;
 
     function handleChatSummary(summary: ChatSummary) {
@@ -65,18 +67,22 @@ function startApp() {
         updateMessagesUnreadCount(summary.unread_chats_count);
     }
 
-    const chatSocket = createChatSocket(handleChatSummary);
-    chatSocket.subscribeToReconnect(() => {
+    const appSocket = createAppSocket(handleChatSummary, superlikesBalance.applySuperlikesBalance);
+    appSocket.subscribeToReconnect(() => {
         refreshChatSummary();
+        superlikesBalance
+            .refreshSuperlikesBalance()
+            .catch((error) => console.error('Не удалось обновить баланс суперлайков:', error));
     });
-    chatSocket.subscribeToMatchNotifications(showMatchNotification);
+    appSocket.subscribeToMatchNotifications(showMatchNotification);
     let unsubscribeFromMessages: (() => void) | undefined;
+    let disposeFeed: (() => void) | undefined;
     let disposeProfileEdit: (() => void) | undefined;
 
     async function startChatSession() {
         if (!isAuthenticated()) return;
 
-        chatSocket.connect();
+        appSocket.connect();
         await refreshChatSummary();
     }
 
@@ -95,10 +101,12 @@ function startApp() {
         }
     }
 
-    function endChatSession() {
+    function endSession() {
         summaryRequestVersion++;
         chatSummary.clear();
-        chatSocket.disconnect();
+        appSocket.disconnect();
+        superlikesBalance.clearSuperlikesBalance();
+        clearFeed();
     }
 
     const messagesPage = withLayout((root, router, params) => {
@@ -107,7 +115,7 @@ function startApp() {
             root,
             router,
             params,
-            chatSocket,
+            appSocket,
             chatSummary.getUnreadChatCount,
         );
     }, updateMessagesPage);
@@ -124,13 +132,18 @@ function startApp() {
         disposeProfileEdit = undefined;
     }
 
+    function clearFeed() {
+        disposeFeed?.();
+        disposeFeed = undefined;
+    }
+
     onFeatureDisabled(() => {
         refreshRuntimeConfig();
     });
 
     onAccountBlocked(() => {
         showAccountBlockedModal(root);
-        endChatSession();
+        endSession();
         clearMessagesSubscription();
         clearProfileEdit();
         stopRuntimeConfig();
@@ -141,7 +154,7 @@ function startApp() {
             return;
         }
 
-        endChatSession();
+        endSession();
         stopRuntimeConfig();
 
         setAuthenticated(false);
@@ -187,7 +200,7 @@ function startApp() {
                 startChatSession();
                 startRuntimeConfig();
             } else {
-                endChatSession();
+                endSession();
                 stopRuntimeConfig();
             }
         } catch (error) {
@@ -222,7 +235,7 @@ function startApp() {
     async function handleLogout() {
         try {
             await logout();
-            endChatSession();
+            endSession();
             stopRuntimeConfig();
         } catch (error) {
             console.error('Не удалось завершить сессию на сервере:', error);
@@ -259,7 +272,13 @@ function startApp() {
             }),
         )
         .register('/logout', handleLogout)
-        .register('/', withLayout(renderFeedPage))
+        .register(
+            '/',
+            withLayout((root, router) => {
+                clearFeed();
+                disposeFeed = renderFeedPage(root, router, superlikesBalance);
+            }),
+        )
         .register('/test', withLayout(renderTestPage))
         .register('/test/result', withLayout(renderTestResultPage))
         .register('/matches', withLayout(renderMatchesPage))
@@ -306,6 +325,7 @@ function startApp() {
             setActiveMenuLink(path);
             updateSidebarUnreadCount(chatSummary.getUnreadChatCount());
             if (path !== ONBOARDING_PATH && !isAuthenticated()) stopRuntimeConfig();
+            if (path !== '/') clearFeed();
             if (path !== '/profile') clearProfileEdit();
             if (path === '/messages' || /^\/messages\/[^/]+$/.test(path)) return;
 

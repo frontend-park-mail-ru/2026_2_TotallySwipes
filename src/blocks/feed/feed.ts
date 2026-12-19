@@ -17,6 +17,7 @@ import { type Cursor, type FeedItem, type Photo, type SwipeAction } from '../../
 import { getElement } from '../../utils/dom.js';
 import { processFacts, type FactData } from '../../facts/facts.js';
 import { MATCH_COLORS, PHOTO_PLACEHOLDER } from '../../icons.js';
+import type { SuperlikesBalanceStore } from '../../superlikes.js';
 
 export interface ProfileData {
     id: number;
@@ -185,8 +186,13 @@ function detailsHtml(state: FeedState): string {
  *
  * @param {HTMLElement} root
  * @param router - Нужен, чтобы без города отправить в профиль.
+ * @param superlikesBalance - Общий баланс текущей сессии.
  */
-export function renderFeedPage(root: HTMLElement, router: Router) {
+export function renderFeedPage(
+    root: HTMLElement,
+    router: Router,
+    superlikesBalance: SuperlikesBalanceStore,
+) {
     const state: FeedState = {
         profiles: [],
         index: 0,
@@ -303,6 +309,7 @@ export function renderFeedPage(root: HTMLElement, router: Router) {
 
     const actionsElement = getElement(page, '.feed__actions');
     const undoButton = getElement<HTMLButtonElement>(actionsElement, '[data-action="undo"]');
+    const superButton = getElement<HTMLButtonElement>(actionsElement, '[data-action="super"]');
     actionsElement.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;
 
@@ -340,6 +347,16 @@ export function renderFeedPage(root: HTMLElement, router: Router) {
 
     updateUndo();
     loadMore();
+    const unsubscribeFromSuperlikes = superlikesBalance.subscribeToSuperlikesBalance(
+        ({ balance }) => {
+            if (!page.isConnected) return;
+
+            superButton.setAttribute('aria-label', `Суперлайк, осталось ${balance}`);
+        },
+    );
+    superlikesBalance
+        .loadSuperlikesBalance()
+        .catch((error) => console.error('Не удалось загрузить баланс суперлайков:', error));
 
     /**
      * Догружает следующую страницу ленты, если она есть и загрузка ещё не идёт.
@@ -420,7 +437,8 @@ export function renderFeedPage(root: HTMLElement, router: Router) {
     }
 
     function updateUndo() {
-        const isDisabled = lastSwipe === null || lastSwipe?.isPending;
+        const isDisabled =
+            lastSwipe === null || lastSwipe.isPending || lastSwipe.direction === 'super';
         undoButton.disabled = isDisabled;
         feedEmptyUndoButton.disabled = isDisabled;
     }
@@ -447,4 +465,6 @@ export function renderFeedPage(root: HTMLElement, router: Router) {
         updateLayers(stackElement);
         detailsElement.innerHTML = detailsHtml(state);
     }
+
+    return unsubscribeFromSuperlikes;
 }

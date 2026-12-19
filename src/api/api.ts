@@ -39,7 +39,7 @@ const API_URL = import.meta.env.VITE_API_URL;
 const SWIPE_ACTIONS = {
     like: 'like',
     dislike: 'dislike',
-    super: 'like',
+    super: 'super_like',
 };
 
 type QueryParams = Record<string, string | number | null | undefined>;
