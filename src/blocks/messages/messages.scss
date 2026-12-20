@@ -78,17 +78,26 @@
 
 @media (max-width: v.$breakpoint-mobile) {
     .messages {
+        position: fixed;
+        inset: env(safe-area-inset-top, 0px) 0 var(--layout-nav-height);
         gap: 0;
-        height: calc(100dvh - var(--layout-nav-height));
+        height: auto;
         padding: 0;
     }
 
     .messages_chat-open {
-        height: auto;
+        position: static;
     }
 
     .messages_chat-open .messages__chat {
-        height: var(--chat-viewport-height, 100dvh);
+        position: fixed;
+        inset: var(--chat-viewport-top, 0px) 0 0;
+        box-sizing: border-box;
+        height: var(--chat-viewport-height, auto);
+        padding-block-start: max(
+            0px,
+            env(safe-area-inset-top, 0px) - var(--chat-viewport-top, 0px)
+        );
     }
 
     .messages__header {

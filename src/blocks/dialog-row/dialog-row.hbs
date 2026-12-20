@@ -15,8 +15,8 @@
 
         <div class="dialog-row__line">
             <span class="dialog-row__preview">
-                {{#if isVoice}}
-                    <img class="dialog-row__preview-icon" src="/icons/microphone.svg" alt="" width="16" height="16">
+                {{#if previewIcon}}
+                    <img class="dialog-row__preview-icon" src="{{previewIcon}}" alt="" width="16" height="16">
                 {{/if}}
                 {{#if isOutgoing}}<span class="dialog-row__preview-prefix">Вы:</span>{{/if}}
                 <span class="dialog-row__preview-text">{{preview}}</span>

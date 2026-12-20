@@ -47,6 +47,9 @@ export function dialogRowTemplate(card: ChatCard, currentUserId: number, now: Da
     const { peer, last_message: message } = card;
     const name = peer.name ?? 'Собеседник';
     const isRead = message?.is_read_by_peer === true;
+    let previewIcon: string | undefined;
+    if (message?.type === 'voice') previewIcon = '/icons/microphone.svg';
+    if (message?.type === 'video_note') previewIcon = '/icons/video-note.svg';
 
     return dialogRowHbs({
         href: `/messages/${encodeURIComponent(card.chat_id)}`,
@@ -60,7 +63,7 @@ export function dialogRowTemplate(card: ChatCard, currentUserId: number, now: Da
         activityAt: card.last_activity_at,
         activityLabel: activityLabel(card.last_activity_at, now),
         preview: messagePreview(message),
-        isVoice: message?.type === 'voice',
+        previewIcon,
         isOutgoing: message?.sender_id === currentUserId,
         isRead,
         statusLabel: isRead ? 'Прочитано' : 'Отправлено',

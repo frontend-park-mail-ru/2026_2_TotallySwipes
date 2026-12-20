@@ -17,15 +17,11 @@ const interestColors = new Map<string, AccentColor>([
     ['coffee', 'lilac'],
 ]);
 
-const mediaLabels: Partial<Record<ChatMessage['type'], string>> = {
-    voice: 'Голосовое сообщение',
-    video_note: 'Кружочек',
-};
-
 const timeFormat = new Intl.DateTimeFormat('ru', { hour: '2-digit', minute: '2-digit' });
 
 export type MessagePayload =
-    { type: 'text'; text: string } | { type: 'voice'; file: Blob; durationSeconds: number };
+    | { type: 'text'; text: string }
+    | { type: 'voice' | 'video_note'; file: Blob; durationSeconds: number };
 
 interface ChatViewState {
     details?: ChatDetails;
@@ -67,7 +63,7 @@ function chatMessageTemplate(
     const audioUrl = message.type === 'voice' ? mediaUrl : undefined;
     const videoUrl = message.type === 'video_note' ? mediaUrl : undefined;
     const durationSeconds = attachment?.duration_seconds;
-    let text = message.text ?? mediaLabels[message.type] ?? 'Сообщение недоступно';
+    let text = message.text ?? 'Сообщение недоступно';
     if (message.type === 'voice' && !audioUrl) {
         text = message.deleted_at ? 'Сообщение удалено' : 'Голосовое сообщение недоступно';
     }
@@ -183,6 +179,7 @@ export function initChatPanel(
     const input = getElement<HTMLInputElement>(composer, '.chat-composer__input');
     const defaultPlaceholder = input.placeholder;
     const defaultInputLabel = input.ariaLabel;
+    const viewport = window.visualViewport;
     let currentChatId: string | undefined;
     let currentDetails: ChatDetails | undefined;
     let hasOlderMessages = false;
@@ -193,9 +190,15 @@ export function initChatPanel(
         if (!currentDetails || !panel.isConnected || document.hidden || listeners.signal.aborted)
             return;
 
-        const viewport = body.getBoundingClientRect();
-        const top = Math.max(viewport.top, 0);
-        const bottom = Math.min(viewport.bottom, window.innerHeight);
+        const historyBounds = body.getBoundingClientRect();
+        const visibleViewport =
+            viewport && (viewport.scale !== 1 || document.activeElement === input)
+                ? viewport
+                : undefined;
+        const viewportTop = visibleViewport?.offsetTop ?? 0;
+        const viewportHeight = visibleViewport?.height ?? window.innerHeight;
+        const top = Math.max(historyBounds.top, viewportTop);
+        const bottom = Math.min(historyBounds.bottom, viewportTop + viewportHeight);
         let seq = 0;
         for (const message of body.querySelectorAll<HTMLElement>('[data-incoming][data-seq]')) {
             const bounds = message.getBoundingClientRect();
@@ -216,20 +219,44 @@ export function initChatPanel(
     }
 
     const readListenerOptions = { passive: true, signal: listeners.signal };
-    const viewport = window.visualViewport;
     if (viewport) {
-        const resizeChat = () => {
+        let viewportFrame: number | undefined;
+        const syncChatViewport = () => {
             const wasAtEnd = body.scrollHeight - body.scrollTop - body.clientHeight <= 1;
-            if (viewport.scale === 1) {
+            if (
+                document.activeElement === input &&
+                viewport.scale === 1 &&
+                viewport.height < window.innerHeight
+            ) {
+                panel.style.setProperty('--chat-viewport-top', `${viewport.offsetTop}px`);
                 panel.style.setProperty('--chat-viewport-height', `${viewport.height}px`);
             } else {
+                panel.style.removeProperty('--chat-viewport-top');
                 panel.style.removeProperty('--chat-viewport-height');
             }
             if (wasAtEnd) body.scrollTop = body.scrollHeight;
             updateViewport();
         };
-        viewport.addEventListener('resize', resizeChat, readListenerOptions);
-        resizeChat();
+        const scheduleViewportSync = () => {
+            if (viewportFrame !== undefined) return;
+
+            viewportFrame = window.requestAnimationFrame(() => {
+                viewportFrame = undefined;
+                syncChatViewport();
+            });
+        };
+        viewport.addEventListener('resize', scheduleViewportSync, readListenerOptions);
+        viewport.addEventListener('scroll', scheduleViewportSync, readListenerOptions);
+        input.addEventListener('focus', syncChatViewport, readListenerOptions);
+        input.addEventListener('blur', syncChatViewport, readListenerOptions);
+        listeners.signal.addEventListener(
+            'abort',
+            () => {
+                if (viewportFrame !== undefined) window.cancelAnimationFrame(viewportFrame);
+            },
+            { once: true },
+        );
+        syncChatViewport();
     }
     body.addEventListener('scroll', updateViewport, readListenerOptions);
     historyButton.addEventListener('click', onLoadOlderMessages, { signal: listeners.signal });
@@ -316,8 +343,13 @@ export function initChatPanel(
         body.addEventListener(type, updateMediaPlayer, { capture: true, signal: listeners.signal });
     }
 
-    function dispose() {
+    function pausePlayback() {
         playingMedia?.pause();
+        playingMedia = undefined;
+    }
+
+    function dispose() {
+        pausePlayback();
         listeners.abort();
     }
 
@@ -365,8 +397,7 @@ export function initChatPanel(
             messageIds.add(message_id);
             return true;
         });
-        playingMedia?.pause();
-        playingMedia = undefined;
+        pausePlayback();
         body.innerHTML = chatBodyTemplate({ ...state, messages: uniqueMessages }, userId);
         renderedMessageIds = messageIds;
         body.scrollTop = details ? body.scrollHeight : 0;
@@ -485,6 +516,7 @@ export function initChatPanel(
         updateHistoryButton,
         updatePeerReadPosition,
         checkVisibleRead,
+        pausePlayback,
         dispose,
     };
 }

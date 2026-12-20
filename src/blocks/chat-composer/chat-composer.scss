@@ -14,6 +14,16 @@
     grid-template-columns: minmax(116px, 156px) minmax(max-content, 1fr) minmax(120px, 160px);
 }
 
+.chat-composer__preview {
+    grid-column: 1 / -1;
+    justify-self: center;
+    inline-size: min(100%, 240px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: v.$color-accent-lilac;
+    object-fit: cover;
+}
+
 .chat-composer__input {
     flex: 1;
     min-width: 0;
@@ -58,6 +68,7 @@
     color: v.$color-text-primary;
 }
 
+.chat-composer__preview[hidden],
 .chat-composer__input[hidden],
 .chat-composer__record[hidden],
 .chat-composer__cancel[hidden],
@@ -120,9 +131,13 @@
         height: var(--chat-composer-icon-size, 24px);
     }
 
+    .chat-composer__preview {
+        order: -2;
+    }
+
     .chat-composer__recording-status {
         grid-column: 1 / -1;
-        grid-row: 1;
+        order: -1;
         gap: 8px;
         border: 1.5px solid v.$color-border-strong;
         background: v.$color-surface;
