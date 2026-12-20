@@ -15,6 +15,10 @@
     align-self: flex-end;
 }
 
+.chat-history__message_direction_center {
+    align-self: center;
+}
+
 @media (max-width: v.$breakpoint-mobile) {
     .chat-history {
         justify-content: flex-end;

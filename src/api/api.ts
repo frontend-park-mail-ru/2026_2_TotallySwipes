@@ -48,9 +48,17 @@ interface RequestOptions {
     method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
     query?: QueryParams;
     body?: object | FormData;
+    idempotencyKey?: string;
     /** Позволяет прервать запрос, например по таймауту. Прерванный запрос даёт NetworkError. */
     signal?: AbortSignal;
 }
+
+interface SuperlikeOperation {
+    key: string;
+    request?: Promise<void>;
+}
+
+const pendingSuperlikes = new Map<number, SuperlikeOperation>();
 
 export class NetworkError extends Error {
     constructor(cause: unknown) {
@@ -66,25 +74,49 @@ export class ApiError extends Error {
     status: number;
     code: string;
     fields: Record<string, string> | null;
+    superlikes: SuperlikesBalance | null;
 
     /**
      * @param {number} status - HTTP-статус ответа.
      * @param {string} code - Код ошибки из ответа бэкенда.
      * @param {string} message - Текст ошибки для пользователя.
      * @param {Object<string, string>|null} [fields] - Ошибки по отдельным полям формы.
+     * @param {SuperlikesBalance|null} [superlikes] - Снимок баланса при отказе в суперлайке.
      */
     constructor(
         status: number,
         code: string,
         message: string,
         fields: Record<string, string> | null = null,
+        superlikes: SuperlikesBalance | null = null,
     ) {
         super(message);
         this.name = 'ApiError';
         this.status = status;
         this.code = code;
         this.fields = fields;
+        this.superlikes = superlikes;
     }
+}
+
+function readSuperlikesBalance(
+    snapshot: SuperlikesBalance | null | undefined,
+): SuperlikesBalance | null {
+    if (!snapshot) return null;
+
+    const { balance, version } = snapshot;
+    if (
+        typeof balance !== 'number' ||
+        typeof version !== 'number' ||
+        !Number.isSafeInteger(balance) ||
+        !Number.isSafeInteger(version) ||
+        balance < 0 ||
+        version < 0
+    ) {
+        return null;
+    }
+
+    return { balance, version };
 }
 
 /**
@@ -262,7 +294,7 @@ async function send<T>(path: string, options: RequestOptions = {}): Promise<T> {
  */
 async function sendOnce<T>(
     path: string,
-    { method = 'GET', query, body, signal }: RequestOptions = {},
+    { method = 'GET', query, body, idempotencyKey, signal }: RequestOptions = {},
 ): Promise<T> {
     const canSendWhenBlocked = path === '/auth/logout' || path === '/auth/csrf';
     if (!canSendWhenBlocked && accountBlockedError) throw accountBlockedError;
@@ -275,6 +307,7 @@ async function sendOnce<T>(
         headers['X-CSRF-Token'] = await getCsrfToken();
         if (!canSendWhenBlocked && accountBlockedError) throw accountBlockedError;
     }
+    if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
 
     if (body instanceof FormData) {
         init.body = body;
@@ -295,11 +328,13 @@ async function sendOnce<T>(
     if (!canSendWhenBlocked && accountBlockedError) throw accountBlockedError;
 
     if (!response.ok) {
+        const code = data?.error?.code ?? 'UNKNOWN_ERROR';
         const error = new ApiError(
             response.status,
-            data?.error?.code ?? 'UNKNOWN_ERROR',
+            code,
             data?.error?.message ?? `${method} ${url} — ${response.status}`,
             data?.error?.fields ?? null,
+            code === 'INSUFFICIENT_SUPERLIKES' ? readSuperlikesBalance(data?.superlikes) : null,
         );
         if (!accountBlockedError && error.status === 403 && error.code === 'ACCOUNT_BLOCKED') {
             accountBlockedError = error;
@@ -576,16 +611,39 @@ export function sendTestResults(
     });
 }
 
-/**
- * Заглушка отправки свайпа, пока на бэкенде нет ручки.
- *
- * @returns {Promise<void>}
- */
-export function sendSwipe(targetUserId: number, direction: SwipeAction) {
-    return request('/feed/swipe', {
+export function clearPendingSuperlikes(): void {
+    pendingSuperlikes.clear();
+}
+
+export async function sendSwipe(targetUserId: number, direction: SwipeAction): Promise<void> {
+    const options: RequestOptions = {
         method: 'POST',
         body: { target_user_id: targetUserId, action: SWIPE_ACTIONS[direction] },
-    });
+    };
+    if (direction !== 'super') return request<void>('/feed/swipe', options);
+
+    const operation: SuperlikeOperation = pendingSuperlikes.get(targetUserId) ?? {
+        key: crypto.randomUUID(),
+    };
+    if (operation.request) return operation.request;
+
+    pendingSuperlikes.set(targetUserId, operation);
+
+    let outcomeUnknown = false;
+    operation.request = request<void>('/feed/swipe', { ...options, idempotencyKey: operation.key })
+        .catch((error: unknown) => {
+            outcomeUnknown =
+                error instanceof NetworkError || (error instanceof ApiError && error.status >= 500);
+            throw error;
+        })
+        .finally(() => {
+            operation.request = undefined;
+            if (!outcomeUnknown && pendingSuperlikes.get(targetUserId) === operation) {
+                pendingSuperlikes.delete(targetUserId);
+            }
+        });
+
+    return operation.request;
 }
 
 /**

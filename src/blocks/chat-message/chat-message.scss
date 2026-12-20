@@ -12,6 +12,13 @@
     border-radius: 16px;
 }
 
+.chat-message__bubble_system {
+    background: v.$color-accent-lilac;
+    color: v.$color-accent-lilac-ink;
+    text-align: center;
+    @include v.text-style('caption-13-regular');
+}
+
 .chat-message__bubble_direction_in {
     border-end-start-radius: 4px;
     background: v.$color-surface;

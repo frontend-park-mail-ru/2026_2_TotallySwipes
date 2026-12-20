@@ -1,5 +1,5 @@
 <div class="chat-message{{#if audioUrl}} chat-message_voice{{/if}}{{#if mix}} {{mix}}{{/if}}"{{#if seq}} data-seq="{{seq}}"{{/if}}{{#if isIncoming}} data-incoming{{/if}}{{#if messageId}} data-message-id="{{messageId}}"{{/if}}>
-    <div class="chat-message__bubble{{#if audioUrl}} chat-message__bubble_voice{{#if isPending}} chat-message__bubble_state_pending{{/if}}{{/if}}{{#if isFailed}} chat-message__bubble_state_failed{{else}} chat-message__bubble_direction_{{#if isOutgoing}}out{{else}}in{{/if}}{{/if}}">
+    <div class="chat-message__bubble{{#if audioUrl}} chat-message__bubble_voice{{#if isPending}} chat-message__bubble_state_pending{{/if}}{{/if}}{{#if isSystem}} chat-message__bubble_system{{else if isFailed}} chat-message__bubble_state_failed{{else}} chat-message__bubble_direction_{{#if isOutgoing}}out{{else}}in{{/if}}{{/if}}">
         {{#if audioUrl}}
             <audio class="chat-message__audio" src="{{audioUrl}}" preload="none" hidden{{#if durationSeconds}} data-duration="{{durationSeconds}}"{{/if}}></audio>
             <button class="chat-message__play" type="button" aria-label="Воспроизвести голосовое сообщение"></button>
@@ -32,7 +32,7 @@
                 {{#if time}}
                     <span class="chat-message__time">{{time}}</span>
                 {{/if}}
-            {{else}}
+            {{else unless isSystem}}
                 <div class="chat-message__meta{{#if isPending}} chat-message__meta_pending{{/if}}">
                     <time class="chat-message__time{{#unless isPending}} chat-message__timestamp{{#if isOutgoing}} chat-message__timestamp_out{{/if}}{{/unless}}" datetime="{{timestamp}}">{{time}}</time>
                     {{#if isPending}}

@@ -9,6 +9,7 @@ import { ACCENT_COLORS } from '../../colors.js';
 import { emptyStateTemplate, type EmptyStateData } from '../empty-state/empty-state.js';
 import { ApiError, getFeed, sendSwipe } from '../../api/api.js';
 import { showModal } from '../modal/modal.js';
+import { showToast } from '../toast/toast.js';
 import { isNetworkError, showOfflineToast } from '../../network.js';
 import type { Router } from '../../router.js';
 import { interestIconUrl, interestLabel } from '../../interests.js';
@@ -39,6 +40,7 @@ export interface FeedState {
     nextCursor: Cursor | null;
     hasMore: boolean;
     isLoading: boolean;
+    superlikesCount: number | null;
 }
 
 interface LastSwipe {
@@ -199,6 +201,7 @@ export function renderFeedPage(
         nextCursor: null,
         hasMore: true,
         isLoading: false,
+        superlikesCount: null,
     };
 
     let lastSwipe: LastSwipe | null = null;
@@ -257,7 +260,6 @@ export function renderFeedPage(
                     updateUndo();
                 })
                 .catch((error) => {
-                    console.error('Не удалось отправить свайп:', error);
                     if (!page.isConnected) return;
 
                     state.profiles.splice(state.index, 0, swiped);
@@ -273,6 +275,26 @@ export function renderFeedPage(
                     if (lastSwipe === current) lastSwipe = null;
 
                     updateUndo();
+                    if (
+                        direction === 'super' &&
+                        error instanceof ApiError &&
+                        error.status === 409 &&
+                        error.code === 'INSUFFICIENT_SUPERLIKES'
+                    ) {
+                        if (error.superlikes) {
+                            superlikesBalance.applySuperlikesBalance(error.superlikes);
+                        } else {
+                            superlikesBalance
+                                .refreshSuperlikesBalance()
+                                .catch((error) =>
+                                    console.error('Не удалось обновить баланс суперлайков:', error),
+                                );
+                        }
+                        showToast('Суперлайков не осталось');
+                        return;
+                    }
+
+                    console.error('Не удалось отправить свайп:', error);
                     if (isNetworkError(error)) {
                         showOfflineToast();
                     } else {
@@ -292,6 +314,10 @@ export function renderFeedPage(
             detailsElement.innerHTML = detailsHtml(state);
         },
         onTap: nextPhoto,
+        canSwipe(direction) {
+            const count = state.superlikesCount;
+            return direction !== 'super' || (count !== null && count > 0);
+        },
     });
 
     const collapseButton = getElement(page, '.feed__collapse');
@@ -350,8 +376,14 @@ export function renderFeedPage(
     const unsubscribeFromSuperlikes = superlikesBalance.subscribeToSuperlikesBalance(
         ({ balance }) => {
             if (!page.isConnected) return;
-
-            superButton.setAttribute('aria-label', `Суперлайк, осталось ${balance}`);
+            state.superlikesCount = balance;
+            if (balance === 0) {
+                superButton.disabled = true;
+                superButton.setAttribute('aria-label', `Суперлайков не осталось`);
+            } else {
+                superButton.disabled = false;
+                superButton.setAttribute('aria-label', `Суперлайк, осталось ${balance}`);
+            }
         },
     );
     superlikesBalance
