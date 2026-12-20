@@ -7,8 +7,17 @@ export function createSuperlikesBalance() {
     let balanceRequest: Promise<SuperlikesBalance | null> | null = null;
     let currentBalance: SuperlikesBalance | null = null;
     let balanceSubscription: { handler: (balance: SuperlikesBalance) => void } | null = null;
+    let sessionVersion = 0;
 
     function applySuperlikesBalance(balance: SuperlikesBalance): void {
+        if (
+            !Number.isSafeInteger(balance.balance) ||
+            balance.balance < 0 ||
+            !Number.isSafeInteger(balance.version) ||
+            balance.version < 0
+        ) {
+            return;
+        }
         if (currentBalance && balance.version <= currentBalance.version) return;
 
         currentBalance = balance;
@@ -53,12 +62,14 @@ export function createSuperlikesBalance() {
     }
 
     function clearSuperlikesBalance(): void {
+        sessionVersion++;
         balanceRequest = null;
         currentBalance = null;
     }
 
     return {
         applySuperlikesBalance,
+        getSessionVersion: () => sessionVersion,
         subscribeToSuperlikesBalance,
         loadSuperlikesBalance,
         refreshSuperlikesBalance,
