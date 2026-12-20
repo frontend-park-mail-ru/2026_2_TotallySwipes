@@ -1,6 +1,9 @@
 @use '../../variables' as v;
 
 .profile-photos__gallery {
+    // Кнопки над фото позиционируются от галереи: её верх совпадает с верхом рамки,
+    // а из самой рамки их выносит overflow: hidden.
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 24px;
@@ -30,6 +33,7 @@
     position: absolute;
     top: 16px;
     right: 16px;
+    z-index: 1;
     display: flex;
     gap: 8px;
 }
@@ -128,6 +132,25 @@
         flex-basis: calc((100% - 24px) / 4);
         width: auto;
         aspect-ratio: 64 / 80;
+    }
+}
+
+// Узкий телефон: кнопки уходят с фото в блок, по одной в строку во всю ширину.
+@media (max-width: 400px) {
+    .profile-photos__tools {
+        position: static;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .profile-photos__tools .tool-button {
+        justify-content: center;
+        border: 1px solid v.$color-border-default;
+        box-shadow: none;
+    }
+
+    .profile-photos__remove {
+        border-color: v.$color-error-default;
     }
 }
 

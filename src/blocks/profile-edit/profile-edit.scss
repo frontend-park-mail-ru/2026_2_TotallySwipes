@@ -204,3 +204,25 @@
         padding: 0 14px;
     }
 }
+
+@media (max-width: 400px) {
+    .profile-edit__date,
+    .profile-edit__row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .profile-edit .chips {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .profile-edit .chips__label {
+        flex: 1;
+        justify-content: center;
+    }
+
+    // Наклон стикера во всю ширину карточки читается как сломанная вёрстка.
+    .profile-edit .chips__input:checked + .chips__label {
+        transform: none;
+    }
+}
