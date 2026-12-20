@@ -9,6 +9,11 @@ export function padWithZeros(value: number | string, length: number = 2): string
     return String(value).padStart(length, '0');
 }
 
+export function formatAudioDuration(seconds: number): string {
+    const duration = Math.floor(seconds);
+    return `${Math.floor(duration / 60)}:${padWithZeros(duration % 60)}`;
+}
+
 export function pluralize(count: number, one: string, few: string, many: string): string {
     const lastTwo = Math.abs(count) % 100;
     const last = lastTwo % 10;
