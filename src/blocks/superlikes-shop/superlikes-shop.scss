@@ -1,0 +1,117 @@
+@use '../../variables' as v;
+
+.superlikes-shop {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.superlikes-shop__balance {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.superlikes-shop__label {
+    @include v.text-style('body-16-semibold');
+}
+
+.superlikes-shop__label_mobile {
+    display: none;
+}
+
+.superlikes-shop__count {
+    min-width: 24px;
+    background: v.$color-accent-lilac;
+    color: v.$color-accent-lilac-ink;
+}
+
+.superlikes-shop__count[hidden] {
+    display: none;
+}
+
+.superlikes-shop__toggle {
+    height: 48px;
+    padding: 0 24px;
+    border: 0;
+    border-radius: 14px;
+    background: v.$color-accent-lilac;
+    color: v.$color-accent-lilac-ink;
+    white-space: nowrap;
+}
+
+.superlikes-shop__popover {
+    position: absolute;
+    top: calc(100% + 12px);
+    right: 0;
+    z-index: 10;
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    box-sizing: border-box;
+    width: 446px;
+    padding: 32px;
+    border-radius: 20px;
+    background: v.$color-surface;
+    box-shadow: v.$shadow-panel;
+}
+
+.superlikes-shop__popover[hidden] {
+    display: none;
+}
+
+.superlikes-shop__field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.superlikes-shop__quantity {
+    width: 128px;
+}
+
+.superlikes-shop__caption {
+    @include v.text-style('caption-13-regular');
+    color: v.$color-text-secondary;
+}
+
+.superlikes-shop__total {
+    display: flex;
+    align-items: center;
+    height: 48px;
+    @include v.text-style('body-16-semibold');
+}
+
+.superlikes-shop__buy {
+    height: 48px;
+    margin-left: auto;
+    padding: 0 24px;
+}
+
+@media (max-width: v.$breakpoint-mobile) {
+    .superlikes-shop {
+        justify-content: space-between;
+    }
+
+    .superlikes-shop__label {
+        display: none;
+    }
+
+    .superlikes-shop__label_mobile {
+        display: inline;
+    }
+
+    .superlikes-shop__toggle {
+        padding: 0 16px;
+    }
+
+    .superlikes-shop__popover {
+        width: 100%;
+        padding: 16px;
+    }
+
+    .superlikes-shop__quantity {
+        width: 104px;
+    }
+}

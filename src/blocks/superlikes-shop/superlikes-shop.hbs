@@ -1,0 +1,29 @@
+<div class="superlikes-shop">
+    <div class="superlikes-shop__balance">
+        <span class="superlikes-shop__label">Суперлайки</span>
+        <span class="superlikes-shop__label superlikes-shop__label_mobile">Баланс</span>
+        <span class="counter superlikes-shop__count" hidden></span>
+    </div>
+    <button class="button superlikes-shop__toggle" type="button" aria-expanded="false">
+        <span class="button__icon button__icon_mask" style="--icon: url('/icons/star.svg')"></span>
+        <span class="button__text">Купить суперлайки</span>
+    </button>
+    <div class="superlikes-shop__popover" hidden>
+        <label class="superlikes-shop__field">
+            <span class="superlikes-shop__caption">Количество</span>
+            <select class="form-field__input form-field__input_select superlikes-shop__quantity">
+                <option value="1">1</option>
+                <option value="3" selected>3</option>
+                <option value="5">5</option>
+                <option value="10">10</option>
+            </select>
+        </label>
+        <div class="superlikes-shop__field">
+            <span class="superlikes-shop__caption">Итого</span>
+            <output class="superlikes-shop__total"></output>
+        </div>
+        <button class="button button_view_primary superlikes-shop__buy" type="button" disabled>
+            <span class="button__text">Купить</span>
+        </button>
+    </div>
+</div>
