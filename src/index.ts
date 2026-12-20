@@ -289,7 +289,7 @@ function startApp() {
             '/profile',
             withLayout((root) => {
                 clearProfileEdit();
-                disposeProfileEdit = renderProfileEditPage(root);
+                disposeProfileEdit = renderProfileEditPage(root, superlikesBalance);
             }),
         )
         .register('/messages', messagesPage)

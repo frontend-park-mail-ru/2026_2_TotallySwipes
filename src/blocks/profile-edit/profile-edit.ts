@@ -39,6 +39,8 @@ import { MONTHS } from '../register-profile/register-profile.js';
 import { refreshSidebarUser } from '../sidebar/sidebar.js';
 import { initLogoutButton } from '../../logout.js';
 import fieldsHbs from './fields.hbs';
+import { superlikesShopTemplate, initSuperlikesShop } from '../superlikes-shop/superlikes-shop.js';
+import type { SuperlikesBalanceStore } from '../../superlikes.js';
 import profileEditHbs from './profile-edit.hbs';
 
 type ProfileForm = TypedForm<{
@@ -337,9 +339,13 @@ function buildRules(form: ProfileForm): Record<FieldKey, FormFieldRule> {
  * предлагает повторить.
  *
  * @param root - Контейнер страницы.
+ * @param superlikesBalance - Общий баланс суперлайков текущей сессии.
  */
-export function renderProfileEditPage(root: HTMLElement) {
-    root.innerHTML = profileEditHbs();
+export function renderProfileEditPage(
+    root: HTMLElement,
+    superlikesBalance: SuperlikesBalanceStore,
+) {
+    root.innerHTML = profileEditHbs({ superlikesShop: superlikesShopTemplate() });
 
     const page = getElement<ProfileForm>(root, '.profile-edit');
     const content = getElement(page, '.profile-edit__content');
@@ -349,6 +355,8 @@ export function renderProfileEditPage(root: HTMLElement) {
 
     // Кнопка выхода вне загружаемых карточек: выйти можно, даже если анкета не загрузилась.
     initLogoutButton(getElement(page, '.profile-edit__logout'));
+    // Покупка тоже вне карточек: она не зависит от анкеты.
+    const disposeShop = initSuperlikesShop(getElement(page, '.superlikes-shop'), superlikesBalance);
 
     let rules: Record<FieldKey, FormFieldRule>;
     let saved: ProfileValues;
@@ -414,7 +422,7 @@ export function renderProfileEditPage(root: HTMLElement) {
         }
 
         // Фото и местоположение сохраняются сразу, а не вместе с остальными полями.
-        if (target.closest('.profile-photos, .profile-location')) {
+        if (target.closest('.profile-photos, .profile-location, .superlikes-shop')) {
             return;
         }
 
@@ -581,5 +589,8 @@ export function renderProfileEditPage(root: HTMLElement) {
         return isShown;
     }
 
-    return () => disposeLocation?.();
+    return () => {
+        disposeShop();
+        disposeLocation?.();
+    };
 }

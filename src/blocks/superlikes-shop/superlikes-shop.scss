@@ -90,10 +90,6 @@
 }
 
 @media (max-width: v.$breakpoint-mobile) {
-    .superlikes-shop {
-        justify-content: space-between;
-    }
-
     .superlikes-shop__label {
         display: none;
     }
@@ -113,5 +109,12 @@
 
     .superlikes-shop__quantity {
         width: 104px;
+    }
+}
+
+// Самые узкие телефоны: без звезды кнопка помещается в строку с балансом.
+@media (max-width: 360px) {
+    .superlikes-shop__toggle .button__icon {
+        display: none;
     }
 }

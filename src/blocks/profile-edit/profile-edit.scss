@@ -12,7 +12,14 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 16px;
     height: 64px;
+}
+
+// Покупка суперлайков стоит справа, рядом с "Выйти".
+.profile-edit__header .superlikes-shop {
+    margin-left: auto;
+    margin-right: 8px;
 }
 
 .profile-edit__title {
@@ -139,6 +146,19 @@
     .profile-edit__actions {
         grid-column: 1;
     }
+
+    // В узкой колонке покупка занимает отдельную строку под заголовком.
+    .profile-edit__header {
+        flex-wrap: wrap;
+        height: auto;
+    }
+
+    .profile-edit__header .superlikes-shop {
+        order: 1;
+        justify-content: space-between;
+        width: 100%;
+        margin: 0;
+    }
 }
 
 @media (max-width: v.$breakpoint-mobile) {
@@ -148,8 +168,7 @@
     }
 
     .profile-edit__header {
-        height: 48px;
-        gap: 16px;
+        min-height: 48px;
     }
 
     .profile-edit__actions {
