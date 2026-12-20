@@ -1,5 +1,5 @@
-<div class="chat-message{{#if audioUrl}} chat-message_voice{{/if}}{{#if mix}} {{mix}}{{/if}}"{{#if seq}} data-seq="{{seq}}"{{/if}}{{#if isIncoming}} data-incoming{{/if}}{{#if messageId}} data-message-id="{{messageId}}"{{/if}}>
-    <div class="chat-message__bubble{{#if audioUrl}} chat-message__bubble_voice{{#if isPending}} chat-message__bubble_state_pending{{/if}}{{/if}}{{#if isSystem}} chat-message__bubble_system{{else if isFailed}} chat-message__bubble_state_failed{{else}} chat-message__bubble_direction_{{#if isOutgoing}}out{{else}}in{{/if}}{{/if}}">
+<div class="chat-message{{#if audioUrl}} chat-message_voice{{else if videoUrl}} chat-message_video{{/if}}{{#if mix}} {{mix}}{{/if}}"{{#if seq}} data-seq="{{seq}}"{{/if}}{{#if isIncoming}} data-incoming{{/if}}{{#if messageId}} data-message-id="{{messageId}}"{{/if}}>
+    <div class="chat-message__bubble{{#if audioUrl}} chat-message__bubble_voice{{#if isPending}} chat-message__bubble_state_pending{{/if}}{{else if videoUrl}} chat-message__bubble_video{{/if}}{{#if isSystem}} chat-message__bubble_system{{else if isFailed}} chat-message__bubble_state_failed{{else}} chat-message__bubble_direction_{{#if isOutgoing}}out{{else}}in{{/if}}{{/if}}">
         {{#if audioUrl}}
             <audio class="chat-message__audio" src="{{audioUrl}}" preload="none" hidden{{#if durationSeconds}} data-duration="{{durationSeconds}}"{{/if}}></audio>
             <button class="chat-message__play" type="button" aria-label="Воспроизвести голосовое сообщение"></button>
@@ -26,6 +26,19 @@
                 </div>
                 <span class="chat-message__audio-error" role="status" hidden>Запись недоступна</span>
             </div>
+        {{else if videoUrl}}
+            <div class="chat-message__video-frame">
+                <video class="chat-message__video" src="{{videoUrl}}" playsinline preload="none"></video>
+                <button class="chat-message__play chat-message__play_video" type="button" aria-label="Воспроизвести кружочек"></button>
+            </div>
+            <div class="chat-message__video-meta">
+                <span class="chat-message__video-duration">{{duration}}</span>
+                <time datetime="{{timestamp}}">{{time}}</time>
+                {{#if isOutgoing}}
+                    <span class="chat-message__status{{#if isRead}} chat-message__status_read{{/if}}" role="img" aria-label="{{statusLabel}}"></span>
+                {{/if}}
+            </div>
+            <span class="chat-message__video-error" role="status" hidden>Кружочек недоступен</span>
         {{else}}
             <p class="chat-message__body">{{text}}</p>
             {{#if isFailed}}
