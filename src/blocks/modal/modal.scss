@@ -43,6 +43,15 @@
     color: v.$color-text-secondary;
 }
 
+.modal__error {
+    margin: 0;
+    color: v.$color-error-default;
+}
+
+.modal__error:empty {
+    display: none;
+}
+
 .modal__actions {
     display: flex;
     justify-content: flex-end;

@@ -355,6 +355,7 @@ export function renderProfileEditPage(root: HTMLElement) {
     let saveState: SaveState = 'idle';
     let editedWhileSaving = false;
     let isLoaded = false;
+    let disposeLocation: (() => void) | undefined;
 
     load();
 
@@ -368,7 +369,7 @@ export function renderProfileEditPage(root: HTMLElement) {
                     photos: profile.photos,
                     onSettled: refreshSidebarUser,
                 });
-                initProfileLocation(getElement(content, '.profile-location'), {
+                disposeLocation = initProfileLocation(getElement(content, '.profile-location'), {
                     onSaved: refreshSidebarUser,
                 });
                 fillForm(page, profile);
@@ -579,4 +580,6 @@ export function renderProfileEditPage(root: HTMLElement) {
 
         return isShown;
     }
+
+    return () => disposeLocation?.();
 }

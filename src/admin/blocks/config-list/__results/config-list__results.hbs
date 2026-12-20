@@ -1,0 +1,43 @@
+{{#if rows}}
+    <table class="config-list__table" aria-labelledby="config-list-title">
+        <thead>
+            <tr>
+                <th class="config-list__cell config-list__cell_heading" scope="col">Ключ</th>
+                <th class="config-list__cell config-list__cell_heading" scope="col">Тип</th>
+                <th class="config-list__cell config-list__cell_heading" scope="col">Значение</th>
+                <th class="config-list__cell config-list__cell_heading" scope="col">Фронту</th>
+                <th class="config-list__cell config-list__cell_heading" scope="col">Изменено</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{#each rows}}
+                <tr class="config-list__row">
+                    <th class="config-list__cell" scope="row">
+                        <a class="config-list__key" href="{{href}}" data-link>{{key}}</a>
+                        {{#if description}}<span class="config-list__description">{{description}}</span>{{/if}}
+                    </th>
+                    <td class="config-list__cell">{{{typePill}}}</td>
+                    <td class="config-list__cell">
+                        {{#if flagPill}}
+                            <div class="config-list__rollout">
+                                {{{flagPill}}}
+                                {{#if rollout includeZero=true}}
+                                    <progress class="config-list__progress" value="{{rollout}}" max="100" aria-label="Процент раскатки"></progress>
+                                {{/if}}
+                            </div>
+                        {{else}}
+                            <code class="config-list__value" title="{{value}}">{{value}}</code>
+                        {{/if}}
+                    </td>
+                    <td class="config-list__cell">{{{visibilityPill}}}</td>
+                    <td class="config-list__cell config-list__cell_meta">
+                        <time class="config-list__updated" datetime="{{updatedAt}}">{{updatedLabel}}</time>
+                        <span>{{updatedBy}}</span>
+                    </td>
+                </tr>
+            {{/each}}
+        </tbody>
+    </table>
+{{else}}
+    <p class="config-list__empty" role="status">{{emptyMessage}}</p>
+{{/if}}

@@ -1,6 +1,8 @@
 import { ApiError, deletePhoto, reorderPhotos, uploadPhoto } from '../api/api.js';
 import type { Photo, PhotosResponse } from '../api/api.types.js';
-import { PHOTO_MAX_COUNT, validatePhotoCount, validatePhotoFile } from '../validation.js';
+import { validatePhotoCount, validatePhotoFile } from '../validation.js';
+import { refreshRuntimeConfig } from '../runtime-config.js';
+import { getPhotoLimit, getPhotoPolicy } from './photo-policy.js';
 
 const NETWORK_ERROR_MESSAGE =
     'Не удалось сохранить фото. Проверьте соединение и попробуйте ещё раз.';
@@ -8,7 +10,9 @@ const NETWORK_ERROR_MESSAGE =
 /**
  * Причина, по которой при полном наборе фото замена невозможна.
  */
-export const REPLACE_AT_LIMIT_MESSAGE = `В анкете уже ${PHOTO_MAX_COUNT} фото. Чтобы заменить фото, сначала удалите любое другое.`;
+export function replaceAtLimitMessage(limit: number): string {
+    return `Достигнут лимит в ${limit} фото. Чтобы заменить фото, освободите место для нового.`;
+}
 
 /**
  * Возвращает текст ошибки фото.
@@ -109,7 +113,8 @@ export class PhotoQueue {
     upload(file: File): void {
         this.enqueue(async () => {
             const error =
-                validatePhotoCount(this.currentPhotos.length + 1) ?? validatePhotoFile(file);
+                validatePhotoCount(this.currentPhotos.length + 1, getPhotoLimit()) ??
+                validatePhotoFile(file, getPhotoPolicy());
 
             if (error) {
                 this.listener?.onError(error);
@@ -162,15 +167,16 @@ export class PhotoQueue {
      */
     replace(id: number, file: File): void {
         this.enqueue(async () => {
-            const error = validatePhotoFile(file);
+            const error = validatePhotoFile(file, getPhotoPolicy());
 
             if (error) {
                 this.listener?.onError(error);
                 return;
             }
 
-            if (this.currentPhotos.length >= PHOTO_MAX_COUNT) {
-                this.listener?.onError(REPLACE_AT_LIMIT_MESSAGE);
+            const limit = getPhotoLimit();
+            if (this.currentPhotos.length >= limit) {
+                this.listener?.onError(replaceAtLimitMessage(limit));
                 return;
             }
 
@@ -205,6 +211,14 @@ export class PhotoQueue {
             try {
                 await action();
             } catch (error) {
+                // Сервер уже применил новые правила, а снимок на фронте ещё старый.
+                if (
+                    error instanceof ApiError &&
+                    (error.code === 'PHOTO_POLICY' || error.code === 'PHOTO_LIMIT')
+                ) {
+                    refreshRuntimeConfig();
+                }
+
                 this.listener?.onError(photoErrorMessage(error));
             }
 

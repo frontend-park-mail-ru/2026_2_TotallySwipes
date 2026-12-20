@@ -1,10 +1,18 @@
 import { getMatches, sendMatchSeen } from '../../api/api';
 import type { Cursor, Match } from '../../api/api.types';
 import { getElement } from '../../utils/dom.js';
+import { pluralize } from '../../utils/format.js';
 import { MATCH_COLORS, PHOTO_PLACEHOLDER } from '../../icons';
 import { matchCardTemplate, type MatchCardData } from '../match-card/match-card';
+import {
+    initMatchesFilter,
+    matchesFilterTemplate,
+    type MatchesFilter,
+} from './__filter/matches__filter';
 import { showModal } from '../modal/modal';
 import { isNetworkError, showOfflineToast } from '../../network';
+import { isPlaceSearchEnabled } from '../../feature-flags.js';
+import { subscribeToRuntimeConfig } from '../../runtime-config.js';
 import matchesHbs from './matches.hbs';
 
 //TODO: вынести в общий константы отсюда и из feed.ts
@@ -23,6 +31,7 @@ interface MathesState {
     profiles: MatchCardData[];
     nextCursor: Cursor | null;
     offset: number;
+    filter: MatchesFilter;
 }
 
 function toMatchView(item: Match, offset: number): MatchCardData {
@@ -30,6 +39,7 @@ function toMatchView(item: Match, offset: number): MatchCardData {
     const hasCompatibility = compatibility !== null;
     return {
         matchId: item.match_id,
+        chatHref: item.chat_id ? `/messages/${encodeURIComponent(item.chat_id)}` : undefined,
         userId: item.user_id,
         name: item.name,
         age: item.age,
@@ -44,27 +54,20 @@ function toMatchView(item: Match, offset: number): MatchCardData {
     };
 }
 
-function mutualWord(count: number): string {
-    const lastTwo = count % 100;
-    const last = lastTwo % 10;
-
-    if (lastTwo >= 11 && lastTwo <= 14) return 'взаимных';
-    if (last === 1) return 'взаимная';
-    if (last >= 2 && last <= 4) return 'взаимные';
-    return 'взаимных';
-}
-
 export function renderMatchesPage(root: HTMLElement) {
     const state: MathesState = {
         isLoading: false,
         profiles: [],
         nextCursor: null,
         offset: 0,
+        filter: {},
     };
+
+    let listId = 0;
     const page: HTMLElement = document.createElement('section');
     page.className = 'matches';
 
-    page.innerHTML = matchesHbs();
+    page.innerHTML = matchesHbs({ filter: matchesFilterTemplate() });
 
     root.append(page);
 
@@ -72,6 +75,7 @@ export function renderMatchesPage(root: HTMLElement) {
     const moreButton = getElement<HTMLButtonElement>(page, '.matches__more');
     const moreText = getElement(moreButton, '.button__text');
     const countElement = getElement(page, '.matches__count');
+    const resetSearchButton = getElement(page, '.matches__reset');
 
     gridElement.addEventListener('click', (event) => {
         if (!(event.target instanceof Element) || !event.target.closest('a, button')) return;
@@ -92,14 +96,61 @@ export function renderMatchesPage(root: HTMLElement) {
 
     moreButton.addEventListener('click', loadMore);
 
+    const unsubscribe = subscribeToRuntimeConfig(syncMeetups);
+
+    const { reset } = initMatchesFilter(page, { onApply: applyFilter });
+    resetSearchButton.addEventListener('click', reset);
+
     loadMore();
+
+    function syncMeetups() {
+        if (!page.isConnected) {
+            unsubscribe();
+            return;
+        }
+
+        const enabled = isPlaceSearchEnabled();
+        gridElement.querySelectorAll('.match-card').forEach((card) => {
+            const menu = getElement(card, '.match-card__menu');
+            const meetup = menu.querySelector<HTMLAnchorElement>('.match-card__meetup');
+            const waiting = card.querySelector<HTMLElement>('.match-card__waiting');
+
+            if (meetup) meetup.hidden = !enabled;
+            if (waiting) waiting.hidden = !enabled;
+            menu.classList.toggle('match-card__menu_no-meetup', !enabled || meetup === null);
+        });
+    }
+
+    /**
+     * Начинает список заново с новыми условиями поиска.
+     *
+     * @param {MatchesFilter} filter - Пустой объект -- без поиска.
+     */
+    function applyFilter(filter: MatchesFilter) {
+        listId++;
+        state.filter = filter;
+        state.nextCursor = null;
+        state.offset = 0;
+        state.isLoading = false;
+        gridElement.innerHTML = '';
+        page.classList.remove('matches_empty');
+        moreText.textContent = MORE_TEXT;
+        moreButton.classList.add('matches__more_hidden');
+        loadMore();
+    }
+
     function loadMore() {
         if (state.isLoading) return;
 
+        const currentListId = listId;
+        const isActual = () => currentListId === listId;
+
         state.isLoading = true;
         moreButton.disabled = true;
-        getMatches({ cursor: state.nextCursor ?? undefined })
+        getMatches({ ...state.filter, cursor: state.nextCursor ?? undefined })
             .then(({ total, items, next_cursor: nextCursor }) => {
+                if (!isActual()) return;
+
                 const html = items
                     .map((match, i) =>
                         matchCardTemplate('matches__item', toMatchView(match, state.offset + i)),
@@ -107,16 +158,19 @@ export function renderMatchesPage(root: HTMLElement) {
                     .join('');
 
                 gridElement.insertAdjacentHTML('beforeend', html);
+                syncMeetups();
                 state.offset += items.length;
                 state.nextCursor = nextCursor;
                 moreText.textContent = MORE_TEXT;
                 moreButton.classList.toggle('matches__more_hidden', nextCursor === null);
-                countElement.textContent = `${total} ${mutualWord(total)}`;
+                const word = pluralize(total, 'взаимная', 'взаимные', 'взаимных');
+                countElement.textContent = `${total} ${word}`;
                 page.classList.toggle('matches_empty', state.offset === 0);
+                page.classList.toggle('matches_filtered', Object.keys(state.filter).length > 0);
             })
             .catch((error) => {
                 console.error('Не удалось загрузить симпатии:', error);
-                if (!page.isConnected) return;
+                if (!page.isConnected || !isActual()) return;
 
                 if (isNetworkError(error)) {
                     showOfflineToast();
@@ -127,6 +181,8 @@ export function renderMatchesPage(root: HTMLElement) {
                 }
             })
             .finally(() => {
+                if (!isActual()) return;
+
                 state.isLoading = false;
                 moreButton.disabled = false;
             });

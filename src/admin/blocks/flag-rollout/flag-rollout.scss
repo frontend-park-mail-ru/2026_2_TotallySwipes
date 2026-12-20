@@ -1,0 +1,85 @@
+@use '../../../variables' as v;
+
+.flag-rollout {
+    display: grid;
+    gap: 8px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid v.$color-border-default;
+}
+
+.flag-rollout__header,
+.flag-rollout__bounds {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.flag-rollout__toggle {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    @include v.text-style('body-16-semibold');
+    cursor: pointer;
+}
+
+.flag-rollout__switch {
+    position: relative;
+    box-sizing: border-box;
+    flex: none;
+    width: 52px;
+    height: 30px;
+    margin: 0;
+    border: 0;
+    border-radius: 99px;
+    appearance: none;
+    background: v.$color-border-strong;
+    cursor: pointer;
+}
+
+.flag-rollout__switch::before {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: v.$color-surface;
+    content: '';
+}
+
+.flag-rollout__switch:checked {
+    background: v.$color-success-default;
+}
+
+.flag-rollout__switch:checked::before {
+    transform: translateX(22px);
+}
+
+.flag-rollout__switch:focus-visible,
+.flag-rollout__range:focus-visible {
+    outline: 2px solid v.$color-text-primary;
+    outline-offset: 2px;
+}
+
+.flag-rollout__percent {
+    @include v.text-style('heading-30-extrabold');
+}
+
+.flag-rollout__label {
+    @include v.text-style('caption-13-bold');
+}
+
+.flag-rollout__range {
+    width: 100%;
+    margin: 0;
+    accent-color: v.$color-success-default;
+}
+
+.flag-rollout__bounds,
+.flag-rollout__hint {
+    margin: 0;
+    color: v.$color-text-secondary;
+    @include v.text-style('caption-13-regular');
+}

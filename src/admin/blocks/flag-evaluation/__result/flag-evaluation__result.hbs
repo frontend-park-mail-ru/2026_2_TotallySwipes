@@ -1,0 +1,16 @@
+<div class="flag-evaluation__card">
+    <div class="flag-evaluation__head">
+        <span class="flag-evaluation__user">user_id {{userId}}</span>
+        {{{reasonPill}}}
+    </div>
+    <p class="flag-evaluation__decision">{{decision}}</p>
+    <p class="flag-evaluation__reason">{{reason}}</p>
+    {{#if hasBucket}}
+        <div class="flag-evaluation__bucket" style="--threshold: {{thresholdPercent}}%; --bucket: {{bucketPercent}}%" aria-hidden="true">
+            <span class="flag-evaluation__fill"></span>
+            <span class="flag-evaluation__mark"></span>
+        </div>
+        <p class="flag-evaluation__meta">bucket <b>{{bucket}}</b> {{comparison}} порог {{threshold}}. Бакет не меняется для этого пользователя и флага.</p>
+    {{/if}}
+    <p class="flag-evaluation__meta">Версия флага {{flagVersion}} · revision {{revision}} · {{time}}</p>
+</div>

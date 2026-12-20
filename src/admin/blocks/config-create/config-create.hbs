@@ -1,0 +1,58 @@
+<dialog class="config-create" aria-labelledby="config-create-title">
+    <form class="config-create__form">
+        <h2 class="config-create__title" id="config-create-title">Новая настройка</h2>
+
+        <div class="config-create__row">
+            <label class="form-field">
+                <span class="form-field__label">Скоуп</span>
+                <select class="form-field__input" name="scope" required>
+                    {{#each scopes}}<option value="{{this}}">{{this}}</option>{{/each}}
+                </select>
+            </label>
+            <label class="form-field">
+                <span class="form-field__label">Название</span>
+                <input class="form-field__input" name="name" placeholder="max_photos" pattern="[a-z0-9_]{1,64}" required>
+                <span class="form-field__hint">Латиница в нижнем регистре, цифры и подчёркивание</span>
+            </label>
+        </div>
+
+        <div class="config-create__row">
+            <label class="form-field">
+                <span class="form-field__label">Вид</span>
+                <select class="form-field__input" name="kind">
+                    <option value="config">Конфиг</option>
+                    <option value="flag">Флаг</option>
+                </select>
+            </label>
+            <label class="form-field">
+                <span class="form-field__label">Тип значения</span>
+                <select class="form-field__input" name="value_type">
+                    <option value="number">number</option>
+                    <option value="string">string</option>
+                    <option value="bool">bool</option>
+                    <option value="array">array</option>
+                    <option value="json">json</option>
+                </select>
+            </label>
+        </div>
+
+        <label class="form-field">
+            <span class="form-field__label">Значение</span>
+            <textarea class="form-field__input form-field__input_textarea config-create__value" name="value" rows="3"></textarea>
+        </label>
+        <label class="form-field">
+            <span class="form-field__label">Описание</span>
+            <input class="form-field__input" name="description" maxlength="1000">
+        </label>
+        <label class="config-create__visibility">
+            <input type="checkbox" name="client_visible">
+            Отдавать продуктовому фронту
+        </label>
+        <p class="config-create__error" role="alert" hidden></p>
+
+        <div class="config-create__actions">
+            <button class="button button_view_outline config-create__cancel" type="button">Отмена</button>
+            <button class="button button_view_primary config-create__submit" type="submit">Создать</button>
+        </div>
+    </form>
+</dialog>

@@ -8,6 +8,7 @@ import { locationTemplate } from '../location/location.js';
 import { showModal } from '../modal/modal.js';
 import { initPhotoGallery, photoGalleryTemplate } from '../photo-gallery/photo-gallery.js';
 import { pillTemplate } from '../pill/pill.js';
+import { openProfileReport } from '../profile-report/profile-report.js';
 import profileHbs from './profile.hbs';
 import profileViewHbs from './profile-view.hbs';
 
@@ -27,6 +28,17 @@ const NOT_FOUND_STATE: EmptyStateData = {
     size: 'l',
     actions: [{ text: 'К симпатиям', view: 'primary', href: '/matches' }],
 };
+
+const REPORT_PROFILE_NOT_FOUND: EmptyStateData = {
+    ...NOT_FOUND_STATE,
+    text: 'Анкета удалена или у текущего аккаунта нет доступа к ней.',
+    actions: [{ text: 'К жалобам', view: 'primary', href: '/admin/reports' }],
+};
+
+interface ProfileViewOptions {
+    fromReports?: boolean;
+    redirectToLogin?: (error: unknown) => boolean;
+}
 
 /**
  * Рендерит блок анкеты собеседника.
@@ -68,12 +80,23 @@ function profileTemplate(item: MatchedProfile): string {
  *
  * @param root - Контейнер страницы.
  * @param userId - id владельца анкеты. Если это не положительное целое число, показывает заглушку.
+ * @param options - Настройки просмотра из админки.
  */
-export function renderProfileViewPage(root: HTMLElement, userId: number) {
-    root.innerHTML = profileViewHbs();
+export function renderProfileViewPage(
+    root: HTMLElement,
+    userId: number,
+    { fromReports = false, redirectToLogin }: ProfileViewOptions = {},
+) {
+    root.innerHTML = profileViewHbs({
+        fromReports,
+        mix: fromReports ? 'admin-layout__profile' : '',
+        backHref: fromReports ? '/admin/reports' : '/matches',
+        backText: fromReports ? 'К жалобам' : 'Назад',
+    });
 
     const page = getElement(root, '.profile-view');
     const content = getElement(page, '.profile-view__content');
+    const report = page.querySelector<HTMLButtonElement>('.profile-view__report');
 
     if (Number.isInteger(userId) && userId > 0) {
         load();
@@ -83,7 +106,9 @@ export function renderProfileViewPage(root: HTMLElement, userId: number) {
 
     function showNotFound() {
         page.classList.add('profile-view_empty');
-        content.innerHTML = emptyStateTemplate(NOT_FOUND_STATE);
+        content.innerHTML = emptyStateTemplate(
+            fromReports ? REPORT_PROFILE_NOT_FOUND : NOT_FOUND_STATE,
+        );
     }
 
     function load() {
@@ -93,10 +118,15 @@ export function renderProfileViewPage(root: HTMLElement, userId: number) {
 
                 content.innerHTML = profileTemplate(item);
                 initPhotoGallery(getElement(content, '.photo-gallery'));
+                if (report) {
+                    report.onclick = () => openProfileReport(page, item, report);
+                    report.hidden = false;
+                }
             })
             .catch((error) => {
                 console.error('Не удалось загрузить анкету:', error);
                 if (!page.isConnected) return;
+                if (redirectToLogin && redirectToLogin(error)) return;
 
                 if (error instanceof ApiError && error.status === 404) {
                     showNotFound();

@@ -1,0 +1,93 @@
+@use '../../variables' as v;
+
+.profile-report {
+    box-sizing: border-box;
+    width: min(560px, calc(100% - 32px));
+    max-height: calc(100% - 32px);
+    padding: 32px;
+    border: 0;
+    border-radius: 30px;
+    background: v.$color-surface;
+    box-shadow: v.$shadow-panel;
+    color: v.$color-text-primary;
+}
+
+.profile-report::backdrop {
+    background: rgba(v.$color-text-primary, 0.4);
+}
+
+.profile-report__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 32px;
+}
+
+.profile-report__heading {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.profile-report__title {
+    margin: 0;
+    @include v.text-style('heading-30-extrabold');
+}
+
+.profile-report__person {
+    margin: 8px 0 0;
+    color: v.$color-text-secondary;
+    @include v.text-style('body-16-regular');
+}
+
+.profile-report__close {
+    flex-shrink: 0;
+}
+
+.profile-report__form {
+    display: grid;
+    gap: 24px;
+}
+
+.profile-report__reason {
+    background-position: right 16px center;
+}
+
+.profile-report__description {
+    min-height: 144px;
+}
+
+.profile-report__details {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    color: v.$color-text-secondary;
+    @include v.text-style('caption-13-regular');
+}
+
+.profile-report__counter {
+    flex-shrink: 0;
+}
+
+.profile-report__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 12px;
+}
+
+.profile-report__error {
+    margin: 0;
+    color: v.$color-error-default;
+    @include v.text-style('body-16-regular');
+}
+
+.profile-report__error:not(:empty) {
+    margin-bottom: 12px;
+}
+
+@media (max-width: v.$breakpoint-mobile) {
+    .profile-report {
+        padding: 24px;
+    }
+}

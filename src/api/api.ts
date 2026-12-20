@@ -1,5 +1,11 @@
 import type {
     AuthResponse,
+    ChatDetails,
+    ChatMessagesPage,
+    ChatMessagesParams,
+    ChatsResponse,
+    ChatSummary,
+    ClientConfig,
     CompatibilityTest,
     Coordinates,
     CsrfResponse,
@@ -18,14 +24,14 @@ import type {
     Profile,
     ProfileShort,
     SearchFilter,
+    SendReportRequest,
     SwipeAction,
     TestAnswer,
     TestResult,
     UpdateProfileRequest,
 } from './api.types.js';
-import { mockFetch } from './mock-fetch.js';
+import { fetchApi } from './mock-fetch.js';
 
-const USE_MOCKS = import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === 'true';
 const API_URL = import.meta.env.VITE_API_URL;
 
 const SWIPE_ACTIONS = {
@@ -40,6 +46,8 @@ interface RequestOptions {
     method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
     query?: QueryParams;
     body?: object | FormData;
+    /** Позволяет прервать запрос, например по таймауту. Прерванный запрос даёт NetworkError. */
+    signal?: AbortSignal;
 }
 
 export class NetworkError extends Error {
@@ -99,6 +107,9 @@ function buildUrl(path: string, query: QueryParams = {}): string {
 
 let refreshPromise: Promise<null> | null = null;
 let handleUnauthorized: () => void = () => {};
+let handleFeatureDisabled: () => void = () => {};
+let handleAccountBlocked: () => void = () => {};
+let accountBlockedError: ApiError | null = null;
 
 /**
  * Задаёт обработчик, который вызывается, когда сессию не удалось обновить.
@@ -107,6 +118,20 @@ let handleUnauthorized: () => void = () => {};
  */
 export function onUnauthorized(callback: () => void) {
     handleUnauthorized = callback;
+}
+
+export function onAccountBlocked(callback: () => void): void {
+    handleAccountBlocked = callback;
+}
+
+/**
+ * Задаёт обработчик ответа 403 FEATURE_DISABLED от любой ручки: функцию выключили
+ * в OnlineConf, а фронт об этом ещё не знает.
+ *
+ * @param {Function} callback
+ */
+export function onFeatureDisabled(callback: () => void) {
+    handleFeatureDisabled = callback;
 }
 
 /**
@@ -166,16 +191,21 @@ function isUnauthorized(error: unknown): boolean {
 
 /**
  * Отправляет запрос к API. При 401 один раз обновляет сессию и повторяет запрос.
+ * На 403 FEATURE_DISABLED вызывает обработчик из onFeatureDisabled и пробрасывает ошибку дальше.
  *
  * @param {string} path - Путь относительно API_URL.
  * @param {Object} [options] - Параметры запроса, как у send.
  * @returns {Promise<*>} Тело ответа.
  * @throws {ApiError}
  */
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     try {
         return await send<T>(path, options);
     } catch (error) {
+        if (error instanceof ApiError && error.code === 'FEATURE_DISABLED') {
+            handleFeatureDisabled();
+        }
+
         if (!isUnauthorized(error) || path.startsWith('/auth/')) {
             throw error;
         }
@@ -184,7 +214,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     try {
         await refreshOnce();
     } catch (error) {
-        if (isUnauthorized(error)) {
+        if (!accountBlockedError && isUnauthorized(error)) {
             handleUnauthorized();
         }
 
@@ -230,14 +260,18 @@ async function send<T>(path: string, options: RequestOptions = {}): Promise<T> {
  */
 async function sendOnce<T>(
     path: string,
-    { method = 'GET', query, body }: RequestOptions = {},
+    { method = 'GET', query, body, signal }: RequestOptions = {},
 ): Promise<T> {
+    const canSendWhenBlocked = path === '/auth/logout' || path === '/auth/csrf';
+    if (!canSendWhenBlocked && accountBlockedError) throw accountBlockedError;
+
     const url = buildUrl(path, query);
     const headers: Record<string, string> = {};
-    const init: RequestInit = { method, credentials: 'include', headers };
+    const init: RequestInit = { method, credentials: 'include', headers, signal };
 
     if (method !== 'GET') {
         headers['X-CSRF-Token'] = await getCsrfToken();
+        if (!canSendWhenBlocked && accountBlockedError) throw accountBlockedError;
     }
 
     if (body instanceof FormData) {
@@ -249,24 +283,27 @@ async function sendOnce<T>(
 
     let response: Response;
     try {
-        response = USE_MOCKS ? await mockFetch(url, init) : await fetch(url, init);
+        response = await fetchApi(url, init);
     } catch (error) {
+        if (!canSendWhenBlocked && accountBlockedError) throw accountBlockedError;
         throw new NetworkError(error);
     }
 
-    if (response.status === 204) {
-        return null as T;
-    }
-
-    const data = await response.json().catch(() => null);
+    const data = response.status === 204 ? null : await response.json().catch(() => null);
+    if (!canSendWhenBlocked && accountBlockedError) throw accountBlockedError;
 
     if (!response.ok) {
-        throw new ApiError(
+        const error = new ApiError(
             response.status,
             data?.error?.code ?? 'UNKNOWN_ERROR',
             data?.error?.message ?? `${method} ${url} — ${response.status}`,
             data?.error?.fields ?? null,
         );
+        if (!accountBlockedError && error.status === 403 && error.code === 'ACCOUNT_BLOCKED') {
+            accountBlockedError = error;
+            handleAccountBlocked();
+        }
+        throw error;
     }
 
     return data as T;
@@ -341,6 +378,10 @@ export function getProfile(): Promise<Profile> {
  */
 export function getProfileById(userId: number): Promise<MatchedProfile> {
     return request<MatchedProfile>(`/profiles/${userId}`);
+}
+
+export function sendReport(report: SendReportRequest): Promise<null> {
+    return request<null>('/report', { method: 'POST', body: report });
 }
 
 /**
@@ -471,6 +512,17 @@ export function getCurrentUser(): Promise<ProfileShort> {
 }
 
 /**
+ * Загружает настройки OnlineConf для текущего пользователя. Работает и без входа:
+ * тогда все флаги false, конфиги приходят как обычно.
+ *
+ * @param {AbortSignal} [signal] - Чтобы прервать запрос по таймауту.
+ * @returns {Promise<ClientConfig>}
+ */
+export function getClientConfig(signal?: AbortSignal): Promise<ClientConfig> {
+    return request<ClientConfig>('/config', { signal });
+}
+
+/**
  * Загружает страницу ленты анкет.
  *
  * @param {Object} [params]
@@ -530,13 +582,57 @@ export function sendSwipe(targetUserId: number, direction: SwipeAction) {
     });
 }
 
-export function getMatches({ limit = 12, cursor }: MatchesParams = {}): Promise<MatchesPage> {
-    return request<MatchesPage>('/matches', { query: { limit, cursor } });
+/**
+ * @param {Object} [params]
+ * @param {number} [params.limit]
+ * @param {number} [params.cursor]
+ * @param {string} [params.name] - Часть имени, без значения или пустая строка - без поиска по имени.
+ * @param {string} [params.sex] - male, female или all.
+ * @param {number} [params.age_from]
+ * @param {number} [params.age_to]
+ * @returns {Promise<Object>} Страница симпатий, total считается по фильтру.
+ */
+export function getMatches({
+    limit = 12,
+    cursor,
+    name,
+    sex,
+    age_from,
+    age_to,
+}: MatchesParams = {}): Promise<MatchesPage> {
+    return request<MatchesPage>('/matches', {
+        query: { limit, cursor, name: name || undefined, sex, age_from, age_to },
+    });
 }
 
 export function sendMatchSeen(matchId: number) {
     return request(`/matches/${matchId}/seen`, {
         method: 'POST',
+    });
+}
+
+export function getChatSummary(): Promise<ChatSummary> {
+    return request<ChatSummary>('/chats/summary');
+}
+
+export function getChats(): Promise<ChatsResponse> {
+    return request<ChatsResponse>('/chats');
+}
+
+export function getChatDetails(chatId: string): Promise<ChatDetails> {
+    return request<ChatDetails>(`/chats/${encodeURIComponent(chatId)}`);
+}
+
+export function sendChatSeen(chatId: string): Promise<void> {
+    return request<void>(`/chats/${encodeURIComponent(chatId)}/seen`, { method: 'POST' });
+}
+
+export function getChatMessages(
+    chatId: string,
+    { limit, before_seq, after_seq }: ChatMessagesParams = {},
+): Promise<ChatMessagesPage> {
+    return request<ChatMessagesPage>(`/chats/${encodeURIComponent(chatId)}/messages`, {
+        query: { limit, before_seq, after_seq },
     });
 }
 

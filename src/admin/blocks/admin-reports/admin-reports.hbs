@@ -1,0 +1,41 @@
+<section class="admin-reports" aria-labelledby="admin-reports-title">
+    <header class="admin-reports__header">
+        <h1 class="admin-reports__title" id="admin-reports-title" tabindex="-1">Жалобы</h1>
+        <p class="admin-reports__caption">Жалобы на профили</p>
+    </header>
+
+    <div class="admin-reports__panel" role="region" aria-label="Список жалоб" tabindex="0" hidden>
+        <table class="admin-reports__table">
+            <thead>
+                <tr>
+                    <th class="admin-reports__cell admin-reports__cell_heading" scope="col">Профиль</th>
+                    <th class="admin-reports__cell admin-reports__cell_heading" scope="col">Причина жалобы</th>
+                    <th class="admin-reports__cell admin-reports__cell_heading" scope="col">Описание жалобы</th>
+                    <th class="admin-reports__cell admin-reports__cell_heading" scope="col">Действия</th>
+                </tr>
+            </thead>
+            <tbody class="admin-reports__rows"></tbody>
+        </table>
+    </div>
+
+    <p class="admin-reports__status" role="status"></p>
+    <button class="button button_view_outline button_size_l admin-reports__more" type="button" hidden>
+        <span class="button__text">Загрузить ещё</span>
+    </button>
+
+    <dialog class="admin-reports__dialog" aria-labelledby="admin-reports-dialog-title" aria-describedby="admin-reports-dialog-text">
+        <form class="admin-reports__form">
+            <h2 class="admin-reports__title" id="admin-reports-dialog-title"></h2>
+            <p class="admin-reports__dialog-text" id="admin-reports-dialog-text"></p>
+            <p class="admin-reports__error" role="alert"></p>
+            <div class="admin-reports__actions admin-reports__actions_dialog">
+                <button class="button button_view_outline button_size_l admin-reports__button admin-reports__cancel" type="button" autofocus>
+                    <span class="button__text">Отмена</span>
+                </button>
+                <button class="button button_view_outline button_size_l admin-reports__button admin-reports__confirm" type="submit">
+                    <span class="button__text"></span>
+                </button>
+            </div>
+        </form>
+    </dialog>
+</section>

@@ -1,0 +1,19 @@
+{{#if rows}}
+    <ul class="flag-overrides__list">
+        {{#each rows}}
+            <li class="flag-overrides__item">
+                <div class="flag-overrides__user">
+                    <span class="flag-overrides__email">{{email}}</span>
+                    <span class="flag-overrides__meta">#{{userId}} · {{author}} · {{date}}</span>
+                </div>
+                {{{statusPill}}}
+                <div class="flag-overrides__actions">
+                    <button class="button button_view_plain" type="button" data-edit-user="{{userId}}" aria-label="Изменить исключение для {{email}}">Изменить</button>
+                    <button class="button button_view_plain flag-overrides__delete" type="button" data-remove-user="{{userId}}" aria-label="Удалить исключение для {{email}}">Удалить</button>
+                </div>
+            </li>
+        {{/each}}
+    </ul>
+{{else}}
+    <p class="flag-overrides__empty">Исключений пока нет</p>
+{{/if}}

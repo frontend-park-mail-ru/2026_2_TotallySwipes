@@ -1,0 +1,105 @@
+@use '../../../variables' as v;
+
+.flag-evaluation {
+    display: grid;
+    gap: 12px;
+}
+
+.flag-evaluation__form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 12px;
+}
+
+.flag-evaluation__input {
+    font-family: ui-monospace, monospace;
+}
+
+.flag-evaluation__submit {
+    height: 48px;
+}
+
+.flag-evaluation__hint,
+.flag-evaluation__error,
+.flag-evaluation__reason,
+.flag-evaluation__meta,
+.flag-evaluation__decision {
+    margin: 0;
+}
+
+.flag-evaluation__hint,
+.flag-evaluation__meta {
+    color: v.$color-text-secondary;
+    @include v.text-style('caption-13-regular');
+}
+
+.flag-evaluation__error {
+    color: v.$color-error-default;
+    @include v.text-style('caption-13-regular');
+}
+
+.flag-evaluation__result:empty {
+    display: none;
+}
+
+.flag-evaluation__card {
+    display: grid;
+    gap: 8px;
+    padding: 16px;
+    border: 1px solid v.$color-border-default;
+    border-radius: 14px;
+    background: v.$color-bg-subtle;
+}
+
+.flag-evaluation__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.flag-evaluation__user {
+    font-family: ui-monospace, monospace;
+    overflow-wrap: anywhere;
+}
+
+.flag-evaluation__decision {
+    font-size: 22px;
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+}
+
+.flag-evaluation__bucket {
+    position: relative;
+    height: 10px;
+    margin: 8px 0 4px;
+    border-radius: 99px;
+    background: v.$color-border-default;
+}
+
+.flag-evaluation__fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--threshold);
+    border-radius: 99px;
+    background: v.$color-accent-mint;
+}
+
+.flag-evaluation__mark {
+    position: absolute;
+    top: -5px;
+    left: calc(var(--bucket) - 1px);
+    width: 3px;
+    height: 20px;
+    border-radius: 2px;
+    background: v.$color-text-primary;
+}
+
+@media (max-width: v.$breakpoint-mobile) {
+    .flag-evaluation__form {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

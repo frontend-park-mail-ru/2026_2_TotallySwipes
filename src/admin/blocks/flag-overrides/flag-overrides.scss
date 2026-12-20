@@ -1,0 +1,95 @@
+@use '../../../variables' as v;
+
+.flag-overrides__header,
+.flag-overrides__item,
+.flag-overrides__actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.flag-overrides__header,
+.flag-overrides__item {
+    justify-content: space-between;
+}
+
+.flag-overrides__fields {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.flag-overrides__controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: end;
+    gap: 12px;
+}
+
+.flag-overrides__submit {
+    height: 48px;
+}
+
+.flag-overrides__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.flag-overrides__item {
+    padding: 8px 0;
+    border-top: 1px solid v.$color-border-default;
+}
+
+.flag-overrides__user {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.flag-overrides__meta {
+    display: block;
+}
+
+.flag-overrides__pill {
+    padding: 3px 10px;
+    border-radius: 99px;
+    box-shadow: none;
+}
+
+.flag-overrides__notice,
+.flag-overrides__empty,
+.flag-overrides__meta,
+.flag-overrides__error,
+.flag-overrides__status {
+    margin: 0;
+    color: v.$color-text-secondary;
+    @include v.text-style('caption-13-regular');
+}
+
+.flag-overrides__error,
+.flag-overrides__delete {
+    color: v.$color-error-default;
+}
+
+.flag-overrides__refresh {
+    justify-self: start;
+}
+
+.flag-overrides__refresh[hidden] {
+    display: none;
+}
+
+@media (max-width: v.$breakpoint-mobile) {
+    .flag-overrides__controls {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .flag-overrides__user-field {
+        grid-column: 1 / -1;
+    }
+}

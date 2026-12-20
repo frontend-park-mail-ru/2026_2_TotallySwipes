@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import Handlebars from 'handlebars';
 import babel from '@rolldown/plugin-babel';
@@ -31,14 +32,47 @@ function handlebarsPlugin() {
     };
 }
 
+function serveAdminEntry(server) {
+    server.middlewares.use((req, res, next) => {
+        const url = req.url ?? '';
+        const location = url.replace(/^\/admin(?=\?|$)/, '/admin/');
+
+        if (location !== url) {
+            res.writeHead(308, { Location: location }).end();
+            return;
+        }
+
+        if (
+            (req.method === 'GET' || req.method === 'HEAD') &&
+            /^\/admin\/(?:configs(?:\/[^/?]+)?|reports(?:\/profile\/[^/?]+)?)\/?(?:\?|$)/.test(url)
+        ) {
+            req.url = '/admin/index.html';
+        }
+        next();
+    });
+}
+
 export default defineConfig({
     plugins: [
+        {
+            name: 'admin-entry',
+            configureServer: serveAdminEntry,
+            configurePreviewServer: serveAdminEntry,
+        },
         handlebarsPlugin(),
         babel(babelConfig),
         checker({ typescript: true, enableBuild: false }),
     ],
 
     oxc: false,
+    build: {
+        rolldownOptions: {
+            input: [
+                resolve(import.meta.dirname, 'index.html'),
+                resolve(import.meta.dirname, 'admin/index.html'),
+            ],
+        },
+    },
     server: {
         host: true,
         port: 8000,

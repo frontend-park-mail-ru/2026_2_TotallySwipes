@@ -1,0 +1,20 @@
+{{#each items}}
+    <tr class="admin-reports__row" data-report-id="{{id}}">
+        <th class="admin-reports__cell admin-reports__cell_profile" scope="row">
+            <a class="admin-reports__profile" href="/admin/reports/profile/{{reported_user_id}}" data-link>Профиль № {{reported_user_id}}</a>
+            <div class="admin-reports__caption">№ {{id}} · <time datetime="{{created_at}}">{{date}}</time></div>
+        </th>
+        <td class="admin-reports__cell admin-reports__cell_reason">{{reasonLabel}}</td>
+        <td class="admin-reports__cell admin-reports__cell_text">{{#if text}}{{text}}{{else}}—{{/if}}</td>
+        <td class="admin-reports__cell">
+            <div class="admin-reports__actions">
+                <button class="button button_view_outline button_size_l admin-reports__button admin-reports__button_danger" type="button" data-action="block">
+                    <span class="button__text">Заблокировать</span>
+                </button>
+                <button class="button button_view_outline button_size_l admin-reports__button" type="button" data-action="reject">
+                    <span class="button__text">Отклонить</span>
+                </button>
+            </div>
+        </td>
+    </tr>
+{{/each}}

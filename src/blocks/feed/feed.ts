@@ -1,5 +1,6 @@
 import { profileCardTemplate, nextPhoto } from '../profile-card/profile-card.js';
 import { profileDetailsTemplate } from '../profile-details/profile-details.js';
+import { openProfileReport } from '../profile-report/profile-report.js';
 import { initStack, updateLayers } from '../swipe-stack/swipe-stack.js';
 import { feedFilterTemplate, initFeedFilter } from './__filter/feed__filter.js';
 import { roundButtonTemplate, type RoundButtonData } from '../round-button/round-button.js';
@@ -214,6 +215,19 @@ export function renderFeedPage(root: HTMLElement, router: Router) {
 
     const stackElement = getElement(page, '.feed__stack');
     const detailsElement = getElement(page, '.feed__details');
+    detailsElement.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) return;
+
+        const button = event.target.closest<HTMLButtonElement>('.profile-details__report');
+        const profile = state.profiles[state.index];
+        if (!button || !profile) return;
+
+        openProfileReport(
+            page,
+            { user_id: profile.id, name: profile.name, age: profile.age },
+            button,
+        );
+    });
 
     const stack = initStack(stackElement, {
         onSwipe(card: HTMLElement, direction: SwipeAction) {

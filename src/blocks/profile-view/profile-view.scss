@@ -11,7 +11,12 @@
 .profile-view__header {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     height: 48px;
+}
+
+.profile-view__report[hidden] {
+    display: none;
 }
 
 .profile-view__back {
@@ -128,13 +133,14 @@
         height: 44px;
     }
 
+    .profile-view__report {
+        height: 44px;
+        padding: 0 16px;
+    }
+
     .profile-view__cards,
     .profile-view__content {
         gap: 16px;
-    }
-
-    .profile-view__content {
-        position: relative;
     }
 
     .profile-view .profile-view__back {
@@ -173,10 +179,12 @@
         gap: 0;
     }
 
+    .profile-view__photos .card__header {
+        justify-content: flex-end;
+    }
+
     .profile-view__photos .photo-gallery__counter {
-        position: absolute;
-        top: -45px;
-        right: 0;
+        margin-bottom: 16px;
     }
 
     .profile-view__photos .photo-frame {

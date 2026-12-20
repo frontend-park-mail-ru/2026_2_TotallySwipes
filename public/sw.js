@@ -39,14 +39,18 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-    if (new URL(event.request.url).pathname.startsWith('/api/')) {
+    const url = new URL(event.request.url);
+    if (
+        url.pathname.startsWith('/api/') ||
+        url.pathname === '/admin' ||
+        url.pathname.startsWith('/admin/')
+    ) {
         return;
     }
 
     if (event.request.mode === 'navigate') {
         event.respondWith(networkFirst(event.request));
     } else if (event.request.method === 'GET') {
-        const url = new URL(event.request.url);
         // проверяем что мы идем именно к сайту
         if (
             url.origin === self.location.origin &&

@@ -1,0 +1,29 @@
+<section class="card flag-overrides config-details__overrides" aria-labelledby="flag-overrides-title">
+    <div class="flag-overrides__header">
+        <h2 class="card__title" id="flag-overrides-title">Персональные исключения</h2>
+        <span class="card__counter flag-overrides__count"></span>
+    </div>
+    <p class="flag-overrides__notice" hidden>Сохранённый флаг выключен для всех. Персональные правила вступят в силу, когда его включат.</p>
+    <form class="flag-overrides__form">
+        <fieldset class="flag-overrides__fields">
+            <div class="flag-overrides__controls">
+                <label class="form-field flag-overrides__user-field">
+                    <span class="form-field__label">Email или ID пользователя</span>
+                    <input class="form-field__input" name="user" autocomplete="off" spellcheck="false" aria-describedby="flag-overrides-error" required>
+                </label>
+                <label class="form-field">
+                    <span class="form-field__label">Действие</span>
+                    <select class="form-field__input form-field__input_select" name="decision">
+                        <option value="include">Включить</option>
+                        <option value="exclude">Исключить</option>
+                    </select>
+                </label>
+                <button class="button button_view_outline flag-overrides__submit" type="submit">Применить</button>
+            </div>
+            <p class="flag-overrides__error" id="flag-overrides-error" role="alert" hidden></p>
+            <p class="flag-overrides__status" role="status" hidden></p>
+            <button class="button button_view_outline flag-overrides__refresh" type="button" hidden>Обновить список</button>
+            <div class="flag-overrides__results"></div>
+        </fieldset>
+    </form>
+</section>
