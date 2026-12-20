@@ -118,8 +118,8 @@ export function initCitySearch(root: HTMLElement, { onSelect }: CitySearchOption
      * @param found - Найденные города. Пустой массив показывает "Ничего не нашли".
      */
     function showCities(found: CitySuggestion[]) {
+        setActive(-1);
         cities = found;
-        activeIndex = -1;
         list.replaceChildren(...found.map(createOption));
 
         if (found.length === 0) {
@@ -138,8 +138,8 @@ export function initCitySearch(root: HTMLElement, { onSelect }: CitySearchOption
      * @param isError - Показать как ошибку.
      */
     function showMessage(text: string, isError = false) {
+        setActive(-1);
         cities = [];
-        activeIndex = -1;
         list.replaceChildren();
         message.textContent = text;
         message.classList.toggle('city-search__message_error', isError);
@@ -154,6 +154,9 @@ export function initCitySearch(root: HTMLElement, { onSelect }: CitySearchOption
     function createOption(city: CitySuggestion, index: number): HTMLLIElement {
         const option = document.createElement('li');
         option.className = 'city-search__option';
+        option.id = `city-search-option-${index}`;
+        option.setAttribute('role', 'option');
+        option.setAttribute('aria-selected', 'false');
         option.dataset.index = String(index);
 
         const name = document.createElement('span');
@@ -173,17 +176,21 @@ export function initCitySearch(root: HTMLElement, { onSelect }: CitySearchOption
 
     function open() {
         popup.hidden = false;
+        // Без городов (идёт поиск или ничего не нашли) выбирать нечего.
+        input.setAttribute('aria-expanded', String(cities.length > 0));
     }
 
     function close() {
         window.clearTimeout(timerId);
         searchId += 1;
         popup.hidden = true;
-        activeIndex = -1;
+        input.setAttribute('aria-expanded', 'false');
+        setActive(-1);
     }
 
     /**
-     * Выделяет подсказку и прокручивает к ней список.
+     * Выделяет подсказку и прокручивает к ней список. Фокус остаётся в поле, поэтому скринридер
+     * узнаёт о выделенной подсказке из aria-activedescendant.
      *
      * @param index - Номер подсказки. -1 снимает выделение.
      */
@@ -191,12 +198,18 @@ export function initCitySearch(root: HTMLElement, { onSelect }: CitySearchOption
         const options = list.children;
 
         options[activeIndex]?.classList.remove(ACTIVE_OPTION_CLASS);
+        options[activeIndex]?.setAttribute('aria-selected', 'false');
         activeIndex = index;
 
         const option = options[index];
-        if (!option) return;
+        if (!option) {
+            input.removeAttribute('aria-activedescendant');
+            return;
+        }
 
         option.classList.add(ACTIVE_OPTION_CLASS);
+        option.setAttribute('aria-selected', 'true');
+        input.setAttribute('aria-activedescendant', option.id);
         option.scrollIntoView({ block: 'nearest' });
     }
 
