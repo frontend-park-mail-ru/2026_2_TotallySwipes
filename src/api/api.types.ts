@@ -169,6 +169,28 @@ export interface SuperlikesBalance {
     version: number;
 }
 
+export interface Money {
+    value: string;
+    currency: 'RUB';
+}
+
+export interface SuperlikesPrice {
+    quantity: number;
+    unit_price: string;
+    amount: Money;
+}
+
+export interface SuperlikesPayment {
+    payment_id: number;
+    status: 'creating' | 'pending' | 'succeeded' | 'canceled';
+    quantity: number;
+    amount: Money;
+    confirmation_url: string | null;
+    credited: boolean;
+    balance: number;
+    balance_version: number;
+}
+
 export type SwipeAction = 'like' | 'dislike' | 'super';
 
 export interface SwipeRequest {

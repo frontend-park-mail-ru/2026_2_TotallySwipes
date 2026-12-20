@@ -28,6 +28,8 @@ import type {
     SearchFilter,
     SendReportRequest,
     SuperlikesBalance,
+    SuperlikesPayment,
+    SuperlikesPrice,
     SwipeAction,
     TestAnswer,
     TestResult,
@@ -60,6 +62,9 @@ interface SuperlikeOperation {
 }
 
 const pendingSuperlikes = new Map<number, SuperlikeOperation>();
+
+// Покупка без известного результата. Повтор с тем же ключом не создаёт второй платёж.
+let pendingPurchase: { quantity: number; key: string } | null = null;
 
 export class NetworkError extends Error {
     constructor(cause: unknown) {
@@ -594,6 +599,61 @@ export function getSuperlikesBalance(): Promise<SuperlikesBalance> {
 }
 
 /**
+ * Считает стоимость суперлайков по текущему тарифу. Покупку не создаёт.
+ *
+ * @param {number} quantity - Количество, от 1 до 100.
+ * @returns {Promise<Object>} Цена за штуку и общая сумма.
+ * @throws {ApiError}
+ */
+export function getSuperlikesPrice(quantity: number): Promise<SuperlikesPrice> {
+    return request<SuperlikesPrice>('/superlikes/price', { query: { quantity } });
+}
+
+/**
+ * Загружает состояние своей покупки и текущий баланс.
+ *
+ * @param {number} paymentId - ID покупки из ответа создания или из адреса после оплаты.
+ * @returns {Promise<Object>}
+ * @throws {ApiError} Со статусом 404, если покупки нет или она чужая.
+ */
+export function getSuperlikesPayment(paymentId: number): Promise<SuperlikesPayment> {
+    return request<SuperlikesPayment>(`/superlikes/payments/${paymentId}`);
+}
+
+/**
+ * Создаёт покупку суперлайков. Если непонятно, создалась ли она, повторный вызов
+ * с тем же количеством не заведёт вторую покупку.
+ *
+ * @param {number} quantity - Количество, от 1 до 100.
+ * @returns {Promise<Object>} Покупка со ссылкой на оплату в confirmation_url,
+ *     при статусе creating ссылка равна null.
+ * @throws {ApiError}
+ * @throws {NetworkError} Если не удалось связаться с сервером.
+ */
+export async function createSuperlikesPayment(quantity: number): Promise<SuperlikesPayment> {
+    if (pendingPurchase?.quantity !== quantity) {
+        pendingPurchase = { quantity, key: crypto.randomUUID() };
+    }
+
+    try {
+        const payment = await request<SuperlikesPayment>('/superlikes/payments', {
+            method: 'POST',
+            body: { quantity },
+            idempotencyKey: pendingPurchase.key,
+        });
+        // creating: ссылки на оплату ещё нет, повтор с тем же ключом продолжит создание.
+        if (payment.status !== 'creating') pendingPurchase = null;
+        return payment;
+    } catch (error) {
+        // Нет ответа или 5xx: покупка могла создаться, поэтому ключ сохраняем.
+        const isUnknown =
+            error instanceof NetworkError || (error instanceof ApiError && error.status >= 500);
+        if (!isUnknown) pendingPurchase = null;
+        throw error;
+    }
+}
+
+/**
  * Загружает актуальный тест совместимости.
  *
  * @returns {Promise<Object>}
@@ -631,6 +691,7 @@ export function sendTestResults(
 
 export function clearPendingSuperlikes(): void {
     pendingSuperlikes.clear();
+    pendingPurchase = null;
 }
 
 export async function sendSwipe(targetUserId: number, direction: SwipeAction): Promise<void> {
