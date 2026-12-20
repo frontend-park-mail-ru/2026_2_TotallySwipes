@@ -9,7 +9,7 @@ import { isNetworkError, showOfflineToast } from '../../network.js';
 import type { SuperlikesBalanceStore } from '../../superlikes.js';
 import { getElement } from '../../utils/dom.js';
 import { showModal } from '../modal/modal.js';
-import { showToast } from '../toast/toast.js';
+import { showErrorToast, showPendingToast, showSuccessToast, showToast } from '../toast/toast.js';
 import superlikesShopHbs from './superlikes-shop.hbs';
 
 /** Сколько раз повторить создание, пока ссылки на оплату ещё нет. */
@@ -27,10 +27,10 @@ function isSafeUrl(url: string): boolean {
     return protocol === 'https:' || origin === location.origin;
 }
 
-function showError(error: unknown, message: string) {
+function showError(error: unknown, message: string, show: (text: string) => void = showToast) {
     console.error(message, error);
     if (isNetworkError(error)) showOfflineToast();
-    else showToast(message);
+    else show(message);
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -116,7 +116,7 @@ export function initSuperlikesShop(root: HTMLElement, superlikesBalance: Superli
         const url = confirmation_url ?? `/profile?payment_id=${payment_id}`;
 
         if (!isSafeUrl(url)) {
-            showToast('Ошибка оплаты');
+            showErrorToast('Ошибка оплаты');
             return false;
         }
 
@@ -147,7 +147,7 @@ export function initSuperlikesShop(root: HTMLElement, superlikesBalance: Superli
             if (!root.isConnected) return;
 
             if (payment.status === 'creating') {
-                showToast('Платёж ещё создаётся. Попробуйте чуть позже');
+                showPendingToast('Платёж ещё создаётся. Попробуйте чуть позже');
             } else if (payment.amount.value !== shownAmount) {
                 confirmNewPrice(payment);
             } else if (goToPayment(payment)) {
@@ -155,7 +155,7 @@ export function initSuperlikesShop(root: HTMLElement, superlikesBalance: Superli
                 return;
             }
         } catch (error) {
-            showError(error, 'Ошибка оплаты');
+            showError(error, 'Ошибка оплаты', showErrorToast);
         }
 
         isBuying = false;
@@ -175,12 +175,12 @@ export function initSuperlikesShop(root: HTMLElement, superlikesBalance: Superli
                 if (payment.status === 'succeeded') {
                     const { balance, balance_version: version } = payment;
                     superlikesBalance.applySuperlikesBalance({ balance, version });
-                    showToast('Суперлайки начислены');
+                    showSuccessToast('Суперлайки начислены');
                     return forgetPayment();
                 }
 
                 if (payment.status === 'canceled') {
-                    showToast('Ошибка оплаты');
+                    showErrorToast('Ошибка оплаты');
                     return forgetPayment();
                 }
             } catch (error) {
@@ -193,7 +193,7 @@ export function initSuperlikesShop(root: HTMLElement, superlikesBalance: Superli
         }
 
         // ID остаётся в адресе: после перезагрузки страницы проверим ещё раз.
-        if (root.isConnected) showToast('Платёж ещё обрабатывается');
+        if (root.isConnected) showPendingToast('Платёж ещё обрабатывается');
     }
 
     const onToggle = () => setOpen(Boolean(popover.hidden));

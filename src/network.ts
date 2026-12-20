@@ -1,5 +1,5 @@
 import { NetworkError } from './api/api.js';
-import { showToast } from './blocks/toast/toast.js';
+import { showErrorToast } from './blocks/toast/toast.js';
 
 const OFFLINE_TOAST_TEXT = 'Нет соединения с интернетом. Проверьте подключение.';
 
@@ -17,5 +17,5 @@ export function isNetworkError(error: unknown): boolean {
  * Показывает тост «Нет соединения». Не блокирует страницу: загруженное остаётся.
  */
 export function showOfflineToast(): void {
-    showToast(OFFLINE_TOAST_TEXT);
+    showErrorToast(OFFLINE_TOAST_TEXT);
 }

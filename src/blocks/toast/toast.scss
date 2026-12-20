@@ -29,6 +29,18 @@
     animation: toast-in 0.3s ease-out;
 }
 
+.toast_view_error {
+    border: 2px solid v.$color-error-default;
+}
+
+.toast_view_pending {
+    border: 2px solid v.$color-accent-sun-ink;
+}
+
+.toast_view_success {
+    border: 2px solid v.$color-accent-mint-ink;
+}
+
 .toast_hiding {
     pointer-events: none;
     animation: toast-out 0.3s ease-in forwards;

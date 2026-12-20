@@ -36,12 +36,13 @@ function isShown(message: string): boolean {
  *
  * @param message - Текст уведомления.
  * @param duration - Время показа в мс.
+ * @param mix - Дополнительный класс тоста.
  */
-export function showToast(message: string, duration = DEFAULT_DURATION_MS): void {
+export function showToast(message: string, duration = DEFAULT_DURATION_MS, mix = ''): void {
     if (isShown(message)) return;
 
     const template = document.createElement('template');
-    template.innerHTML = toastHbs({ message }).trim();
+    template.innerHTML = toastHbs({ message, mix }).trim();
 
     const toast = template.content.firstElementChild;
     if (!(toast instanceof HTMLElement)) return;
@@ -62,4 +63,31 @@ export function showToast(message: string, duration = DEFAULT_DURATION_MS): void
     });
 
     getContainer().append(toast);
+}
+
+/**
+ * Показывает уведомление об ошибке: с розовой рамкой.
+ *
+ * @param message - Текст уведомления.
+ */
+export function showErrorToast(message: string): void {
+    showToast(message, DEFAULT_DURATION_MS, 'toast_view_error');
+}
+
+/**
+ * Показывает уведомление о том, что действие ещё выполняется: с оранжевой рамкой.
+ *
+ * @param message - Текст уведомления.
+ */
+export function showPendingToast(message: string): void {
+    showToast(message, DEFAULT_DURATION_MS, 'toast_view_pending');
+}
+
+/**
+ * Показывает уведомление об успехе: с зелёной рамкой.
+ *
+ * @param message - Текст уведомления.
+ */
+export function showSuccessToast(message: string): void {
+    showToast(message, DEFAULT_DURATION_MS, 'toast_view_success');
 }
