@@ -19,7 +19,7 @@ interface MockChat {
     time: [number, number];
     unreadCount?: number;
     commonTags?: string[];
-    message?: { text: string; readByPeer?: boolean } | { duration: number };
+    message?: { text: string; readByPeer?: boolean; system?: boolean } | { duration: number };
     previousText?: string;
     olderMessages?: number;
 }
@@ -135,6 +135,16 @@ const CHATS: MockChat[] = [
         time: [12, 0],
         message: { text: 'Привет! Тоже люблю джаз', readByPeer: true },
     },
+    {
+        matchId: 92,
+        peerId: 208,
+        name: 'Настя',
+        age: 22,
+        avatar: '/img/3.jpg',
+        daysAgo: 0,
+        time: [19, 0],
+        message: { text: 'Чат создан благодаря суперлайку', system: true },
+    },
 ];
 
 export function getMockChatIdForMatch(matchId: number): string {
@@ -172,24 +182,28 @@ export function createMockChatCards(
             activity.setHours(...time, 0, 0);
             if (activity >= mockStartedAt) activity.setDate(activity.getDate() - 1);
             const activityAt = activity.toISOString();
-            const createdAt = new Date(activity);
-            if (message) createdAt.setDate(activity.getDate() - 1);
 
             let lastMessage: ChatLastMessage | null = null;
             if (message) {
                 const isVoice = 'duration' in message;
-                const readByPeer = isVoice ? null : (message.readByPeer ?? null);
+                const isSystem = !isVoice && message.system === true;
+                const readByPeer = isVoice || isSystem ? null : (message.readByPeer ?? null);
 
                 lastMessage = {
                     message_id: String(1000 + index),
                     seq: olderMessages + (previousText ? 2 : 1),
-                    sender_id: readByPeer === null ? peerId : currentUserId,
-                    type: isVoice ? 'voice' : 'text',
+                    sender_id: isSystem ? null : readByPeer === null ? peerId : currentUserId,
+                    type: isSystem ? 'system' : isVoice ? 'voice' : 'text',
                     text_preview: isVoice ? null : message.text,
                     duration_seconds: isVoice ? message.duration : null,
                     created_at: activityAt,
                     is_read_by_peer: readByPeer,
                 };
+            }
+
+            const createdAt = new Date(activity);
+            if (lastMessage && lastMessage.type !== 'system') {
+                createdAt.setDate(activity.getDate() - 1);
             }
 
             return {

@@ -20,6 +20,7 @@ type StackAction = SwipeAction | 'tap';
 interface StackOptions {
     onSwipe: (card: HTMLElement, direction: SwipeAction) => void;
     onTap?: (card: HTMLElement, clientX: number, clientY: number) => void;
+    canSwipe?: (direction: SwipeAction) => boolean;
     directions?: SwipeAction[];
 }
 
@@ -82,7 +83,7 @@ function resetCard(card: HTMLElement) {
  */
 export function initStack(
     stackElement: HTMLElement,
-    { onSwipe, onTap, directions = ALL_DIRECTIONS }: StackOptions,
+    { onSwipe, onTap, canSwipe, directions = ALL_DIRECTIONS }: StackOptions,
 ) {
     let animatingCard: HTMLElement | null = null;
     let drag: DragInfo | null = null;
@@ -204,6 +205,10 @@ export function initStack(
     function swipe(card: HTMLElement, direction: SwipeAction) {
         if (isStackAnimating() || card !== stackElement.lastElementChild) return;
         if (drag && drag.card === card) return;
+        if (canSwipe && !canSwipe(direction)) {
+            resetCard(card);
+            return;
+        }
 
         animatingCard = card;
         card.style.transform = '';

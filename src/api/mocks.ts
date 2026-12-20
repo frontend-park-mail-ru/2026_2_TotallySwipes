@@ -1,6 +1,7 @@
 import type {
     Attitude,
     ChatCard,
+    CitySuggestion,
     Credentials,
     DatingGoal,
     Coordinates,
@@ -16,6 +17,7 @@ import type {
     TestResult,
     UpdateProfileRequest,
     UserLocation,
+    SuperlikesPayment,
 } from './api.types.js';
 import {
     appendMockChatMessage,
@@ -863,7 +865,7 @@ function matchedProfile(url: URL): MockResponse {
 
 interface MockLocationPreview {
     city: string;
-    district: string;
+    district: string | null;
     coordinates: Coordinates;
 }
 
@@ -874,10 +876,132 @@ const locationPreviews = new Map<string, MockLocationPreview>();
 const isInRange = (value: unknown, min: number, max: number): value is number =>
     typeof value === 'number' && value >= min && value <= max;
 
+const MOCK_CITIES: CitySuggestion[] = [
+    {
+        name: 'Москва',
+        region: null,
+        coordinates: { latitude: 55.7558, longitude: 37.6173 },
+    },
+    {
+        name: 'Санкт-Петербург',
+        region: null,
+        coordinates: { latitude: 59.9386, longitude: 30.3141 },
+    },
+    {
+        name: 'Новосибирск',
+        region: 'Новосибирская область',
+        coordinates: { latitude: 55.0302, longitude: 82.9204 },
+    },
+    {
+        name: 'Новороссийск',
+        region: 'Краснодарский край',
+        coordinates: { latitude: 44.7235, longitude: 37.7686 },
+    },
+    {
+        name: 'Екатеринбург',
+        region: 'Свердловская область',
+        coordinates: { latitude: 56.8389, longitude: 60.6057 },
+    },
+    {
+        name: 'Казань',
+        region: 'Республика Татарстан',
+        coordinates: { latitude: 55.7963, longitude: 49.1088 },
+    },
+    {
+        name: 'Нижний Новгород',
+        region: 'Нижегородская область',
+        coordinates: { latitude: 56.3269, longitude: 44.0059 },
+    },
+    {
+        name: 'Нижний Тагил',
+        region: 'Свердловская область',
+        coordinates: { latitude: 57.9101, longitude: 59.9813 },
+    },
+    {
+        name: 'Ростов-на-Дону',
+        region: 'Ростовская область',
+        coordinates: { latitude: 47.2357, longitude: 39.7015 },
+    },
+    {
+        name: 'Краснодар',
+        region: 'Краснодарский край',
+        coordinates: { latitude: 45.0355, longitude: 38.9753 },
+    },
+    {
+        name: 'Красноярск',
+        region: 'Красноярский край',
+        coordinates: { latitude: 56.0153, longitude: 92.8932 },
+    },
+    {
+        name: 'Калининград',
+        region: 'Калининградская область',
+        coordinates: { latitude: 54.7104, longitude: 20.4522 },
+    },
+    {
+        name: 'Хотьково',
+        region: 'Московская область',
+        coordinates: { latitude: 56.2517, longitude: 37.9806 },
+    },
+];
+
+const CITY_SEARCH_LIMIT = 7;
+// Запрос с этим текстом отвечает 500, чтобы проверить состояние ошибки поиска.
+const CITY_SEARCH_ERROR_QUERY = 'ошибка';
+// Точка ближе этого числа градусов к центру мокового города определяется как этот город.
+const NEAR_CITY_DEGREES = 0.5;
+
+const normalizeCityName = (name: string) => name.trim().toLowerCase().replaceAll('ё', 'е');
+
+/**
+ * Ищет моковые города по началу названия без учёта регистра и разницы между е и ё.
+ *
+ * @param {URL} url - query: начало названия.
+ * @returns {{status: number, body: Object}}
+ */
+function searchCities(url: URL): MockResponse {
+    const query = normalizeCityName(url.searchParams.get('query') ?? '');
+
+    if (!query) {
+        return validationError({ query: 'пустая строка поиска' });
+    }
+
+    if (query === CITY_SEARCH_ERROR_QUERY) {
+        return error(500, 'INTERNAL_ERROR', 'Внутренняя ошибка сервера');
+    }
+
+    const cities = MOCK_CITIES.filter((city) => normalizeCityName(city.name).startsWith(query));
+
+    return { status: 200, body: { cities: cities.slice(0, CITY_SEARCH_LIMIT) } };
+}
+
+/**
+ * @param {Coordinates} coordinates
+ * @returns {?CitySuggestion} Моковый город, к центру которого точка ближе всего, если она рядом.
+ */
+function findNearCity({ latitude, longitude }: Coordinates): CitySuggestion | null {
+    let nearest: CitySuggestion | null = null;
+    let nearestDistance = NEAR_CITY_DEGREES;
+
+    for (const city of MOCK_CITIES) {
+        const distance = Math.hypot(
+            city.coordinates.latitude - latitude,
+            city.coordinates.longitude - longitude,
+        );
+
+        if (distance < nearestDistance) {
+            nearest = city;
+            nearestDistance = distance;
+        }
+    }
+
+    return nearest;
+}
+
 /**
  * Заглушка геокодера. Точка в прямоугольнике вокруг Москвы определяется как Москва,
- * любая другая точка внутри грубого прямоугольника России - как Хотьково. Вне него
- * отвечает 422, как по контракту для мест вне России.
+ * точка рядом с другим моковым городом -- как этот город без района, любая другая точка
+ * внутри грубого прямоугольника России -- как Хотьково. Вне него отвечает 422,
+ * как по контракту для мест вне России.
  *
  * @param {URL} url
  * @param {{body: *}} request - Тело запроса: широта и долгота.
@@ -897,9 +1021,17 @@ function previewLocation(url: URL, { body }: { body: unknown }): MockResponse {
     }
 
     const isInMoscow = latitude >= 55.5 && latitude <= 56 && longitude >= 37.3 && longitude <= 37.9;
-    const place = isInMoscow
-        ? { city: 'Москва', district: 'Хамовники' }
-        : { city: 'Хотьково', district: 'Сергиево-Посадский городской округ' };
+    const nearCity = findNearCity({ latitude, longitude });
+    let place: { city: string; district: string | null };
+
+    if (isInMoscow) {
+        place = { city: 'Москва', district: 'Хамовники' };
+    } else if (nearCity) {
+        place = { city: nearCity.name, district: null };
+    } else {
+        place = { city: 'Хотьково', district: 'Сергиево-Посадский городской округ' };
+    }
+
     const previewId = `loc_preview_${locationPreviews.size + 1}_${Date.now().toString(36)}`;
 
     locationPreviews.set(previewId, { ...place, coordinates: { latitude, longitude } });
@@ -931,6 +1063,99 @@ function confirmLocation(url: URL, { body }: { body: unknown }): MockResponse {
     setMockLocation(preview);
 
     return { status: 200, body: { location: mockLocation } };
+}
+
+// Моки покупки суперлайков. Чтобы проверить отмену или зависший платёж, в консоли:
+// localStorage.setItem('mock-payment-outcome', 'canceled') или 'pending'
+
+const SUPERLIKES_KEY = 'mock-superlikes';
+const OUTCOME_KEY = 'mock-payment-outcome';
+const UNIT_PRICE = 50;
+
+interface SuperlikesStore {
+    balance: number;
+    version: number;
+    payments: SuperlikesPayment[];
+}
+
+// localStorage, потому что после оплаты страница загружается заново.
+function loadSuperlikes(): SuperlikesStore {
+    const saved = localStorage.getItem(SUPERLIKES_KEY);
+    return saved ? JSON.parse(saved) : { balance: 2, version: 1, payments: [] };
+}
+
+function saveSuperlikes(store: SuperlikesStore) {
+    localStorage.setItem(SUPERLIKES_KEY, JSON.stringify(store));
+}
+
+const toAmount = (quantity: number) => ({
+    value: (quantity * UNIT_PRICE).toFixed(2),
+    currency: 'RUB' as const,
+});
+
+function superlikesBalance(): MockResponse {
+    const { balance, version } = loadSuperlikes();
+    return { status: 200, body: { balance, version } };
+}
+
+function superlikesPrice(url: URL): MockResponse {
+    const quantity = Number(url.searchParams.get('quantity'));
+    return {
+        status: 200,
+        body: { quantity, unit_price: UNIT_PRICE.toFixed(2), amount: toAmount(quantity) },
+    };
+}
+
+const createPayment: MockHandler = (_url, { body }) => {
+    const { quantity } = body as { quantity: number };
+    const store = loadSuperlikes();
+    const paymentId = store.payments.length + 1;
+
+    const payment: SuperlikesPayment = {
+        payment_id: paymentId,
+        status: 'pending',
+        quantity,
+        amount: toAmount(quantity),
+        // Вместо страницы ЮKassa сразу возвращаемся в профиль.
+        confirmation_url: `${location.origin}/profile?payment_id=${paymentId}`,
+        credited: false,
+        balance: store.balance,
+        balance_version: store.version,
+    };
+    store.payments.push(payment);
+    saveSuperlikes(store);
+
+    return { status: 201, body: payment };
+};
+
+// Первая проверка статуса завершает платёж, как это сделал бы вебхук.
+function getPayment(url: URL): MockResponse {
+    const paymentId = Number(url.pathname.split('/').pop());
+    const store = loadSuperlikes();
+    const payment = store.payments.find((item) => item.payment_id === paymentId);
+
+    if (!payment) {
+        return error(404, 'PAYMENT_NOT_FOUND', 'Покупка не найдена');
+    }
+
+    const outcome = localStorage.getItem(OUTCOME_KEY) ?? 'succeeded';
+
+    if (payment.status === 'pending' && outcome !== 'pending') {
+        payment.status = outcome === 'canceled' ? 'canceled' : 'succeeded';
+        payment.confirmation_url = null;
+
+        if (payment.status === 'succeeded') {
+            payment.credited = true;
+            store.balance += payment.quantity;
+            store.version += 1;
+        }
+    }
+
+    payment.balance = store.balance;
+    payment.balance_version = store.version;
+    saveSuperlikes(store);
+
+    return { status: 200, body: payment };
 }
 
 export const MOCK_ROUTES: Record<string, MockRoute> = {
@@ -979,7 +1204,12 @@ export const MOCK_ROUTES: Record<string, MockRoute> = {
     'GET /api/v1/location/me': () => ({ status: 200, body: { location: mockLocation } }),
     'POST /api/v1/location/me/preview': previewLocation,
     'PUT /api/v1/location/me': confirmLocation,
+    'GET /api/v1/location/cities': searchCities,
     'GET /api/v1/feed': feedPage,
+    'GET /api/v1/superlikes/me': superlikesBalance,
+    'GET /api/v1/superlikes/price': superlikesPrice,
+    'POST /api/v1/superlikes/payments': createPayment,
+    'GET /api/v1/superlikes/payments/{id}': getPayment,
     'POST /api/v1/feed/swipe': {
         status: 204,
     },

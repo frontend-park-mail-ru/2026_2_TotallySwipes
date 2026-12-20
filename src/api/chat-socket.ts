@@ -1,4 +1,10 @@
-import type { ChatCard, ChatMessage, ChatReadPosition, ChatSummary } from './api.types.js';
+import type {
+    ChatCard,
+    ChatMessage,
+    ChatReadPosition,
+    ChatSummary,
+    SuperlikesBalance,
+} from './api.types.js';
 
 export const CHAT_SOCKET_URL = import.meta.env.VITE_WS_URL;
 
@@ -12,6 +18,7 @@ interface MessageCreatedData {
     message: ChatMessage;
 }
 
+type MatchNotificationHandler = () => void;
 type MessageCreatedHandler = (chatId: string, message: ChatMessage, messageId?: string) => void;
 type ChatUpdatedHandler = (card: ChatCard) => void;
 type ChatReadHandler = (position: ChatReadPosition) => void;
@@ -31,6 +38,8 @@ type ChatSocketPacket =
     | { type: 'chat.created' | 'chat.updated'; data?: ChatCard }
     | { type: 'chat.read.updated'; data?: ChatReadPosition }
     | { type: 'chats.summary.updated'; data?: ChatSummary }
+    | { type: 'superlikes.balance.updated'; event_id: string; data?: SuperlikesBalance }
+    | { type: 'match.created'; data?: CommandResultData }
     | { type: 'command.result'; request_id: string; data?: CommandResultData }
     | CommandErrorPacket;
 
@@ -52,7 +61,10 @@ function isReadPosition(data: Partial<ChatReadPosition> | undefined): data is Ch
     );
 }
 
-export function createChatSocket(chatSummaryHandler: ChatSummaryHandler) {
+export function createAppSocket(
+    chatSummaryHandler: ChatSummaryHandler,
+    superlikesBalanceHandler: (balance: SuperlikesBalance) => void,
+) {
     let socket: WebSocket | undefined;
     let active = false;
     let interrupted = false;
@@ -61,6 +73,7 @@ export function createChatSocket(chatSummaryHandler: ChatSummaryHandler) {
     let messageHandler: MessageCreatedHandler | undefined;
     let chatUpdatedHandler: ChatUpdatedHandler | undefined;
     let chatReadHandler: ChatReadHandler | undefined;
+    let matchNotificationHandler: MatchNotificationHandler | undefined;
     const pendingCommands = new Map<string, PendingCommand>();
     const reconnectHandlers = new Set<() => void>();
 
@@ -103,6 +116,14 @@ export function createChatSocket(chatSummaryHandler: ChatSummaryHandler) {
 
         return () => {
             if (chatReadHandler === handler) chatReadHandler = undefined;
+        };
+    }
+
+    function subscribeToMatchNotifications(handler: MatchNotificationHandler) {
+        matchNotificationHandler = handler;
+
+        return () => {
+            if (matchNotificationHandler === handler) matchNotificationHandler = undefined;
         };
     }
 
@@ -246,9 +267,31 @@ export function createChatSocket(chatSummaryHandler: ChatSummaryHandler) {
                     break;
                 }
 
+                case 'superlikes.balance.updated': {
+                    const data = packet.data;
+                    if (
+                        !data ||
+                        !Number.isSafeInteger(data.balance) ||
+                        data.balance < 0 ||
+                        !Number.isSafeInteger(data.version) ||
+                        data.version < 0
+                    ) {
+                        return;
+                    }
+                    superlikesBalanceHandler(data);
+                    break;
+                }
+
                 case 'chat.read.updated': {
                     if (chatReadHandler && isReadPosition(packet.data))
                         chatReadHandler(packet.data);
+                    break;
+                }
+
+                case 'match.created': {
+                    if (matchNotificationHandler) {
+                        matchNotificationHandler();
+                    }
                     break;
                 }
 
@@ -387,7 +430,8 @@ export function createChatSocket(chatSummaryHandler: ChatSummaryHandler) {
         subscribeToChatUpdates,
         subscribeToReadUpdates,
         subscribeToReconnect,
+        subscribeToMatchNotifications,
     };
 }
 
-export type ChatSocket = ReturnType<typeof createChatSocket>;
+export type AppSocket = ReturnType<typeof createAppSocket>;

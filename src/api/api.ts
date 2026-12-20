@@ -6,6 +6,7 @@ import type {
     ChatMessagesParams,
     ChatsResponse,
     ChatSummary,
+    CitySearchResponse,
     ClientConfig,
     CompatibilityTest,
     Coordinates,
@@ -26,19 +27,23 @@ import type {
     ProfileShort,
     SearchFilter,
     SendReportRequest,
+    SuperlikesBalance,
+    SuperlikesPayment,
+    SuperlikesPrice,
     SwipeAction,
+    SwipeResult,
     TestAnswer,
     TestResult,
     UpdateProfileRequest,
 } from './api.types.js';
-import { fetchApi } from './mock-fetch.js';
+import { fetchApi, USE_MOCKS } from './mock-fetch.js';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
 const SWIPE_ACTIONS = {
     like: 'like',
     dislike: 'dislike',
-    super: 'like',
+    super: 'super_like',
 };
 
 type QueryParams = Record<string, string | number | null | undefined>;
@@ -47,9 +52,20 @@ interface RequestOptions {
     method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
     query?: QueryParams;
     body?: object | FormData;
+    idempotencyKey?: string;
     /** Позволяет прервать запрос, например по таймауту. Прерванный запрос даёт NetworkError. */
     signal?: AbortSignal;
 }
+
+interface SwipeOperation {
+    key: string;
+    request?: Promise<SwipeResult | null>;
+}
+
+const pendingSwipes = new Map<string, SwipeOperation>();
+
+// Покупка без известного результата. Повтор с тем же ключом не создаёт второй платёж.
+let pendingPurchase: { quantity: number; key: string } | null = null;
 
 export class NetworkError extends Error {
     constructor(cause: unknown) {
@@ -65,25 +81,49 @@ export class ApiError extends Error {
     status: number;
     code: string;
     fields: Record<string, string> | null;
+    superlikes: SuperlikesBalance | null;
 
     /**
      * @param {number} status - HTTP-статус ответа.
      * @param {string} code - Код ошибки из ответа бэкенда.
      * @param {string} message - Текст ошибки для пользователя.
      * @param {Object<string, string>|null} [fields] - Ошибки по отдельным полям формы.
+     * @param {SuperlikesBalance|null} [superlikes] - Снимок баланса при отказе в суперлайке.
      */
     constructor(
         status: number,
         code: string,
         message: string,
         fields: Record<string, string> | null = null,
+        superlikes: SuperlikesBalance | null = null,
     ) {
         super(message);
         this.name = 'ApiError';
         this.status = status;
         this.code = code;
         this.fields = fields;
+        this.superlikes = superlikes;
     }
+}
+
+function readSuperlikesBalance(
+    snapshot: SuperlikesBalance | null | undefined,
+): SuperlikesBalance | null {
+    if (!snapshot) return null;
+
+    const { balance, version } = snapshot;
+    if (
+        typeof balance !== 'number' ||
+        typeof version !== 'number' ||
+        !Number.isSafeInteger(balance) ||
+        !Number.isSafeInteger(version) ||
+        balance < 0 ||
+        version < 0
+    ) {
+        return null;
+    }
+
+    return { balance, version };
 }
 
 /**
@@ -261,7 +301,7 @@ async function send<T>(path: string, options: RequestOptions = {}): Promise<T> {
  */
 async function sendOnce<T>(
     path: string,
-    { method = 'GET', query, body, signal }: RequestOptions = {},
+    { method = 'GET', query, body, idempotencyKey, signal }: RequestOptions = {},
 ): Promise<T> {
     const canSendWhenBlocked = path === '/auth/logout' || path === '/auth/csrf';
     if (!canSendWhenBlocked && accountBlockedError) throw accountBlockedError;
@@ -274,6 +314,7 @@ async function sendOnce<T>(
         headers['X-CSRF-Token'] = await getCsrfToken();
         if (!canSendWhenBlocked && accountBlockedError) throw accountBlockedError;
     }
+    if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
 
     if (body instanceof FormData) {
         init.body = body;
@@ -294,11 +335,13 @@ async function sendOnce<T>(
     if (!canSendWhenBlocked && accountBlockedError) throw accountBlockedError;
 
     if (!response.ok) {
+        const code = data?.error?.code ?? 'UNKNOWN_ERROR';
         const error = new ApiError(
             response.status,
-            data?.error?.code ?? 'UNKNOWN_ERROR',
+            code,
             data?.error?.message ?? `${method} ${url} — ${response.status}`,
             data?.error?.fields ?? null,
+            code === 'INSUFFICIENT_SUPERLIKES' ? readSuperlikesBalance(data?.superlikes) : null,
         );
         if (!accountBlockedError && error.status === 403 && error.code === 'ACCOUNT_BLOCKED') {
             accountBlockedError = error;
@@ -425,6 +468,23 @@ export function saveLocation(previewId: string): Promise<LocationResponse> {
 }
 
 /**
+ * Можно ли искать города по названию. Ручки на бэкенде пока нет, поэтому поиск работает
+ * только с моками.
+ */
+export const CITY_SEARCH_AVAILABLE = USE_MOCKS;
+
+/**
+ * Ищет города России по началу названия. Контракт предварительный: ручку ещё делают на бэкенде.
+ *
+ * @param query - Начало названия города.
+ * @returns Подходящие города.
+ * @throws {ApiError} Со статусом 400, если строка поиска пустая.
+ */
+export function searchCities(query: string): Promise<CitySearchResponse> {
+    return request<CitySearchResponse>('/location/cities', { query: { query } });
+}
+
+/**
  * Меняет присланные поля анкеты, остальные остаются как были.
  *
  * @param {Object} fields - Поля в формате API: name, birth_date, sex, dating_goal, tags и т. д.
@@ -535,6 +595,65 @@ export function getFeed({ limit = 10, cursor }: FeedParams = {}): Promise<FeedPa
     return request<FeedPage>('/feed', { query: { limit, cursor } });
 }
 
+export function getSuperlikesBalance(): Promise<SuperlikesBalance> {
+    return request<SuperlikesBalance>('/superlikes/me');
+}
+
+/**
+ * Считает стоимость суперлайков по текущему тарифу. Покупку не создаёт.
+ *
+ * @param {number} quantity - Количество, от 1 до 100.
+ * @returns {Promise<Object>} Цена за штуку и общая сумма.
+ * @throws {ApiError}
+ */
+export function getSuperlikesPrice(quantity: number): Promise<SuperlikesPrice> {
+    return request<SuperlikesPrice>('/superlikes/price', { query: { quantity } });
+}
+
+/**
+ * Загружает состояние своей покупки и текущий баланс.
+ *
+ * @param {number} paymentId - ID покупки из ответа создания или из адреса после оплаты.
+ * @returns {Promise<Object>}
+ * @throws {ApiError} Со статусом 404, если покупки нет или она чужая.
+ */
+export function getSuperlikesPayment(paymentId: number): Promise<SuperlikesPayment> {
+    return request<SuperlikesPayment>(`/superlikes/payments/${paymentId}`);
+}
+
+/**
+ * Создаёт покупку суперлайков. Если непонятно, создалась ли она, повторный вызов
+ * с тем же количеством не заведёт вторую покупку.
+ *
+ * @param {number} quantity - Количество, от 1 до 100.
+ * @returns {Promise<Object>} Покупка со ссылкой на оплату в confirmation_url,
+ *     при статусе creating ссылка равна null.
+ * @throws {ApiError}
+ * @throws {NetworkError} Если не удалось связаться с сервером.
+ */
+export async function createSuperlikesPayment(quantity: number): Promise<SuperlikesPayment> {
+    if (pendingPurchase?.quantity !== quantity) {
+        pendingPurchase = { quantity, key: crypto.randomUUID() };
+    }
+
+    try {
+        const payment = await request<SuperlikesPayment>('/superlikes/payments', {
+            method: 'POST',
+            body: { quantity },
+            idempotencyKey: pendingPurchase.key,
+        });
+        // creating: ссылки на оплату ещё нет, повтор с тем же ключом продолжит создание.
+        if (payment.status !== 'creating') pendingPurchase = null;
+        return payment;
+    } catch (error) {
+        // Нет ответа или 5xx: покупка могла создаться, поэтому ключ сохраняем.
+        const isUnknown =
+            error instanceof NetworkError || (error instanceof ApiError && error.status >= 500);
+        if (!isUnknown) pendingPurchase = null;
+        throw error;
+    }
+}
+
 /**
  * Загружает актуальный тест совместимости.
  *
@@ -571,16 +690,47 @@ export function sendTestResults(
     });
 }
 
-/**
- * Заглушка отправки свайпа, пока на бэкенде нет ручки.
- *
- * @returns {Promise<void>}
- */
-export function sendSwipe(targetUserId: number, direction: SwipeAction) {
-    return request('/feed/swipe', {
+export function clearPendingSwipes(): void {
+    pendingSwipes.clear();
+    pendingPurchase = null;
+}
+
+export async function sendSwipe(
+    targetUserId: number,
+    direction: SwipeAction,
+): Promise<SwipeResult | null> {
+    const action = SWIPE_ACTIONS[direction];
+    const operationId = `${targetUserId}:${action}`;
+    const options: RequestOptions = {
         method: 'POST',
-        body: { target_user_id: targetUserId, action: SWIPE_ACTIONS[direction] },
-    });
+        body: { target_user_id: targetUserId, action },
+    };
+
+    const operation: SwipeOperation = pendingSwipes.get(operationId) ?? {
+        key: crypto.randomUUID(),
+    };
+    if (operation.request) return operation.request;
+
+    pendingSwipes.set(operationId, operation);
+
+    let outcomeUnknown = false;
+    operation.request = request<SwipeResult | null>('/feed/swipe', {
+        ...options,
+        idempotencyKey: operation.key,
+    })
+        .catch((error: unknown) => {
+            outcomeUnknown =
+                error instanceof NetworkError || (error instanceof ApiError && error.status >= 500);
+            throw error;
+        })
+        .finally(() => {
+            operation.request = undefined;
+            if (!outcomeUnknown && pendingSwipes.get(operationId) === operation) {
+                pendingSwipes.delete(operationId);
+            }
+        });
+
+    return operation.request;
 }
 
 /**

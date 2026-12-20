@@ -14,7 +14,7 @@ import type {
     ChatMessagesPage,
     ChatReadPosition,
 } from '../../api/api.types.js';
-import type { ChatSocket } from '../../api/chat-socket.js';
+import type { AppSocket } from '../../api/chat-socket.js';
 import type { RouteParams, Router } from '../../router.js';
 import { getElement } from '../../utils/dom.js';
 import { formatAudioDuration, pluralize } from '../../utils/format.js';
@@ -90,7 +90,7 @@ interface OutgoingMessage {
 }
 
 function createMessageSender(
-    chatSocket: ChatSocket,
+    chatSocket: AppSocket,
     onConfirmed: (chatId: string, message: ChatMessage, messageId: string) => void,
     onOutgoingChange: (attempt: OutgoingMessage) => void,
 ) {
@@ -305,7 +305,7 @@ function createChatHistory(
 function createChatReadState(
     page: HTMLElement,
     userId: number,
-    chatSocket: ChatSocket,
+    chatSocket: AppSocket,
     isOpenChat: (chatId: string) => boolean,
     updatePeerReadPosition: (peerId: number, seq: number) => void,
 ) {
@@ -444,7 +444,7 @@ function initChatSelection(
     page: HTMLElement,
     cards: ChatCard[],
     userId: number,
-    chatSocket: ChatSocket,
+    chatSocket: AppSocket,
 ) {
     let activeChatId: string | undefined;
     let readyChatId: string | undefined;
@@ -708,7 +708,7 @@ export function renderMessagesPage(
     root: HTMLElement,
     _router: Router,
     params: RouteParams,
-    chatSocket: ChatSocket,
+    chatSocket: AppSocket,
     getUnreadChatCount: () => number,
 ) {
     const page = document.createElement('section');

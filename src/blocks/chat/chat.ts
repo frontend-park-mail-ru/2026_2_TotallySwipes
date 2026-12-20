@@ -49,8 +49,17 @@ function chatMessageTemplate(
     userId: number,
     peerLastReadSeq: number,
 ): string {
+    if (message.sender_id === null) {
+        return chatMessageHbs({
+            text: message.text,
+            seq: message.seq,
+            isSystem: true,
+            mix: 'chat-history__message chat-history__message_direction_center',
+        });
+    }
+
     const isOutgoing = message.sender_id === userId;
-    const isIncoming = message.sender_id !== null && !isOutgoing;
+    const isIncoming = !isOutgoing;
     const isRead = message.seq <= peerLastReadSeq;
     const direction = isOutgoing ? 'out' : 'in';
     const voice = message.type === 'voice' && !message.deleted_at ? message.attachment : null;

@@ -16,6 +16,7 @@
 @use './blocks/facts/facts';
 @use './blocks/pill/pill';
 @use './blocks/button/button';
+@use './blocks/superlikes-shop/superlikes-shop';
 @use './blocks/swipe-stack/swipe-stack';
 @use './blocks/profile-card/profile-card';
 @use './blocks/match-stamp/match-stamp';
@@ -25,6 +26,7 @@
 @use './blocks/empty-state/empty-state';
 @use './blocks/modal/modal';
 @use './blocks/toast/toast';
+@use './blocks/match-notification/match-notification';
 @use './blocks/steps/steps';
 @use './blocks/scale/scale';
 @use './blocks/test/test';
@@ -54,6 +56,7 @@
 @use './blocks/profile-report/profile-report';
 @use './blocks/profile-edit/profile-edit';
 @use './blocks/profile-photos/profile-photos';
+@use './blocks/city-search/city-search';
 @use './blocks/profile-location/profile-location';
 @use './blocks/messages/messages';
 @use './blocks/dialog-list/dialog-list';

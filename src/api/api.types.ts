@@ -164,11 +164,44 @@ export interface FeedPage {
     next_cursor: Cursor | null;
 }
 
+export interface SuperlikesBalance {
+    balance: number;
+    version: number;
+}
+
+export interface Money {
+    value: string;
+    currency: 'RUB';
+}
+
+export interface SuperlikesPrice {
+    quantity: number;
+    unit_price: string;
+    amount: Money;
+}
+
+export interface SuperlikesPayment {
+    payment_id: number;
+    status: 'creating' | 'pending' | 'succeeded' | 'canceled';
+    quantity: number;
+    amount: Money;
+    confirmation_url: string | null;
+    credited: boolean;
+    balance: number;
+    balance_version: number;
+}
+
 export type SwipeAction = 'like' | 'dislike' | 'super';
 
-export interface SwipeRequest {
+export interface SwipeResult {
     target_user_id: FeedItem['user_id'];
-    action: SwipeAction;
+    action: 'like' | 'dislike' | 'super_like';
+    superlikes: SuperlikesBalance;
+    match: {
+        match_id: number;
+        created: boolean;
+        reason: 'mutial_like' | 'super_like';
+    } | null;
 }
 
 export interface AnswerOption {
@@ -390,6 +423,26 @@ export interface LocationPreview {
     district: string | null;
 }
 
+/**
+ * Город из подсказок поиска по названию.
+ */
+export interface CitySuggestion {
+    /** Название города, например "Казань". */
+    name: string;
+    /** Регион, например "Республика Татарстан". null у городов федерального значения. */
+    region: string | null;
+    /** Центр города: по нему карта переносится к городу и определяется место. */
+    coordinates: Coordinates;
+}
+
+/**
+ * Ответ поиска городов.
+ */
+export interface CitySearchResponse {
+    /** Подходящие города, самые вероятные первыми. Пустой, если ничего не нашлось. */
+    cities: CitySuggestion[];
+}
+
 export type EventSearchStatus = 'voting' | 'waiting_partner' | 'completed' | 'cancelled';
 
 export interface Categories {
@@ -433,4 +486,8 @@ export interface PlaceSearchResultParams {
     matchId: number;
     searchId: uuid;
     likedEventIds: number[];
+}
+
+export interface MatchCreatedData {
+    match_id: number;
 }

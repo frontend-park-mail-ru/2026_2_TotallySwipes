@@ -1,7 +1,7 @@
 import { installMockChatSocket } from './mock-chat-socket.js';
 import { MOCK_ROUTES, checkAccess } from './mocks.js';
 
-const USE_MOCKS = import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === 'true';
+export const USE_MOCKS = import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === 'true';
 if (USE_MOCKS) installMockChatSocket();
 
 export function fetchApi(url: string, options: RequestInit): Promise<Response> {
