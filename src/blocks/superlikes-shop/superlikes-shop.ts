@@ -1,4 +1,9 @@
-import { createSuperlikesPayment, getSuperlikesPrice } from '../../api/api.js';
+import {
+    ApiError,
+    createSuperlikesPayment,
+    getSuperlikesPayment,
+    getSuperlikesPrice,
+} from '../../api/api.js';
 import type { SuperlikesPayment, SuperlikesPrice } from '../../api/api.types.js';
 import { isNetworkError, showOfflineToast } from '../../network.js';
 import type { SuperlikesBalanceStore } from '../../superlikes.js';
@@ -9,6 +14,10 @@ import superlikesShopHbs from './superlikes-shop.hbs';
 
 /** Сколько раз повторить создание, пока ссылки на оплату ещё нет. */
 const CREATE_RETRIES = 2;
+
+/** Статус покупки после оплаты проверяется раз в 2 секунды, всего около 30 секунд. */
+const CHECK_INTERVAL_MS = 2000;
+const CHECK_ATTEMPTS = 15;
 
 const formatMoney = (value: string) => `${Number(value).toLocaleString('ru-RU')} ₽`;
 
@@ -22,6 +31,19 @@ function showError(error: unknown, message: string) {
     console.error(message, error);
     if (isNetworkError(error)) showOfflineToast();
     else showToast(message);
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** @returns ID покупки из адреса, на который вернула оплата, или null. */
+function readPaymentId(): number | null {
+    const id = Number(new URLSearchParams(location.search).get('payment_id'));
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+/** Убирает ID покупки из адреса, чтобы не проверять её после перезагрузки. */
+function forgetPayment() {
+    history.replaceState(null, '', location.pathname);
 }
 
 /**
@@ -140,6 +162,40 @@ export function initSuperlikesShop(root: HTMLElement, superlikesBalance: Superli
         render();
     }
 
+    /** Если вернулись из оплаты, ждёт её результат и сообщает о нём. */
+    async function checkPayment() {
+        const paymentId = readPaymentId();
+        if (!paymentId) return;
+
+        for (let i = 0; i < CHECK_ATTEMPTS && root.isConnected; i++) {
+            try {
+                const payment = await getSuperlikesPayment(paymentId);
+                if (!root.isConnected) return;
+
+                if (payment.status === 'succeeded') {
+                    const { balance, balance_version: version } = payment;
+                    superlikesBalance.applySuperlikesBalance({ balance, version });
+                    showToast('Суперлайки начислены');
+                    return forgetPayment();
+                }
+
+                if (payment.status === 'canceled') {
+                    showToast('Ошибка оплаты');
+                    return forgetPayment();
+                }
+            } catch (error) {
+                // Такой покупки нет: ждать нечего.
+                if (error instanceof ApiError && error.status === 404) return forgetPayment();
+                console.error('Не удалось проверить оплату:', error);
+            }
+
+            await sleep(CHECK_INTERVAL_MS);
+        }
+
+        // ID остаётся в адресе: после перезагрузки страницы проверим ещё раз.
+        if (root.isConnected) showToast('Платёж ещё обрабатывается');
+    }
+
     const onToggle = () => setOpen(Boolean(popover.hidden));
     const onOutsideClick = (event: MouseEvent) => {
         if (event.target instanceof Node && !root.contains(event.target)) setOpen(false);
@@ -169,6 +225,8 @@ export function initSuperlikesShop(root: HTMLElement, superlikesBalance: Superli
     superlikesBalance
         .refreshSuperlikesBalance()
         .catch((error) => console.error('Не удалось загрузить баланс суперлайков:', error));
+
+    checkPayment();
 
     return () => {
         unsubscribe();
