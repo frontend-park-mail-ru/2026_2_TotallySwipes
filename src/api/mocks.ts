@@ -13,11 +13,11 @@ import type {
     SearchFilter,
     SendReportRequest,
     Sex,
-    SuperlikesBalance,
     TagKey,
     TestResult,
     UpdateProfileRequest,
     UserLocation,
+    SuperlikesPayment,
 } from './api.types.js';
 import {
     appendMockChatMessage,
@@ -1065,6 +1065,99 @@ function confirmLocation(url: URL, { body }: { body: unknown }): MockResponse {
     return { status: 200, body: { location: mockLocation } };
 }
 
+// Моки покупки суперлайков. Чтобы проверить отмену или зависший платёж, в консоли:
+// localStorage.setItem('mock-payment-outcome', 'canceled') или 'pending'
+
+const SUPERLIKES_KEY = 'mock-superlikes';
+const OUTCOME_KEY = 'mock-payment-outcome';
+const UNIT_PRICE = 50;
+
+interface SuperlikesStore {
+    balance: number;
+    version: number;
+    payments: SuperlikesPayment[];
+}
+
+// localStorage, потому что после оплаты страница загружается заново.
+function loadSuperlikes(): SuperlikesStore {
+    const saved = localStorage.getItem(SUPERLIKES_KEY);
+    return saved ? JSON.parse(saved) : { balance: 2, version: 1, payments: [] };
+}
+
+function saveSuperlikes(store: SuperlikesStore) {
+    localStorage.setItem(SUPERLIKES_KEY, JSON.stringify(store));
+}
+
+const toAmount = (quantity: number) => ({
+    value: (quantity * UNIT_PRICE).toFixed(2),
+    currency: 'RUB' as const,
+});
+
+function superlikesBalance(): MockResponse {
+    const { balance, version } = loadSuperlikes();
+    return { status: 200, body: { balance, version } };
+}
+
+function superlikesPrice(url: URL): MockResponse {
+    const quantity = Number(url.searchParams.get('quantity'));
+    return {
+        status: 200,
+        body: { quantity, unit_price: UNIT_PRICE.toFixed(2), amount: toAmount(quantity) },
+    };
+}
+
+const createPayment: MockHandler = (_url, { body }) => {
+    const { quantity } = body as { quantity: number };
+    const store = loadSuperlikes();
+    const paymentId = store.payments.length + 1;
+
+    const payment: SuperlikesPayment = {
+        payment_id: paymentId,
+        status: 'pending',
+        quantity,
+        amount: toAmount(quantity),
+        // Вместо страницы ЮKassa сразу возвращаемся в профиль.
+        confirmation_url: `${location.origin}/profile?payment_id=${paymentId}`,
+        credited: false,
+        balance: store.balance,
+        balance_version: store.version,
+    };
+    store.payments.push(payment);
+    saveSuperlikes(store);
+
+    return { status: 201, body: payment };
+};
+
+// Первая проверка статуса завершает платёж, как это сделал бы вебхук.
+function getPayment(url: URL): MockResponse {
+    const paymentId = Number(url.pathname.split('/').pop());
+    const store = loadSuperlikes();
+    const payment = store.payments.find((item) => item.payment_id === paymentId);
+
+    if (!payment) {
+        return error(404, 'PAYMENT_NOT_FOUND', 'Покупка не найдена');
+    }
+
+    const outcome = localStorage.getItem(OUTCOME_KEY) ?? 'succeeded';
+
+    if (payment.status === 'pending' && outcome !== 'pending') {
+        payment.status = outcome === 'canceled' ? 'canceled' : 'succeeded';
+        payment.confirmation_url = null;
+
+        if (payment.status === 'succeeded') {
+            payment.credited = true;
+            store.balance += payment.quantity;
+            store.version += 1;
+        }
+    }
+
+    payment.balance = store.balance;
+    payment.balance_version = store.version;
+    saveSuperlikes(store);
+
+    return { status: 200, body: payment };
+}
+
 export const MOCK_ROUTES: Record<string, MockRoute> = {
     'GET /api/v1/profile/me/short': () => ({
         status: 200,
@@ -1113,10 +1206,10 @@ export const MOCK_ROUTES: Record<string, MockRoute> = {
     'PUT /api/v1/location/me': confirmLocation,
     'GET /api/v1/location/cities': searchCities,
     'GET /api/v1/feed': feedPage,
-    'GET /api/v1/superlikes/me': {
-        status: 200,
-        body: { balance: 2, version: 1 } satisfies SuperlikesBalance,
-    },
+    'GET /api/v1/superlikes/me': superlikesBalance,
+    'GET /api/v1/superlikes/price': superlikesPrice,
+    'POST /api/v1/superlikes/payments': createPayment,
+    'GET /api/v1/superlikes/payments/{id}': getPayment,
     'POST /api/v1/feed/swipe': {
         status: 204,
     },
