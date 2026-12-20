@@ -28,6 +28,7 @@ import type {
     SendReportRequest,
     SuperlikesBalance,
     SwipeAction,
+    SwipeResult,
     TestAnswer,
     TestResult,
     UpdateProfileRequest,
@@ -53,12 +54,12 @@ interface RequestOptions {
     signal?: AbortSignal;
 }
 
-interface SuperlikeOperation {
+interface SwipeOperation {
     key: string;
-    request?: Promise<void>;
+    request?: Promise<SwipeResult | null>;
 }
 
-const pendingSuperlikes = new Map<number, SuperlikeOperation>();
+const pendingSwipes = new Map<string, SwipeOperation>();
 
 export class NetworkError extends Error {
     constructor(cause: unknown) {
@@ -611,26 +612,33 @@ export function sendTestResults(
     });
 }
 
-export function clearPendingSuperlikes(): void {
-    pendingSuperlikes.clear();
+export function clearPendingSwipes(): void {
+    pendingSwipes.clear();
 }
 
-export async function sendSwipe(targetUserId: number, direction: SwipeAction): Promise<void> {
+export async function sendSwipe(
+    targetUserId: number,
+    direction: SwipeAction,
+): Promise<SwipeResult | null> {
+    const action = SWIPE_ACTIONS[direction];
+    const operationId = `${targetUserId}:${action}`;
     const options: RequestOptions = {
         method: 'POST',
-        body: { target_user_id: targetUserId, action: SWIPE_ACTIONS[direction] },
+        body: { target_user_id: targetUserId, action },
     };
-    if (direction !== 'super') return request<void>('/feed/swipe', options);
 
-    const operation: SuperlikeOperation = pendingSuperlikes.get(targetUserId) ?? {
+    const operation: SwipeOperation = pendingSwipes.get(operationId) ?? {
         key: crypto.randomUUID(),
     };
     if (operation.request) return operation.request;
 
-    pendingSuperlikes.set(targetUserId, operation);
+    pendingSwipes.set(operationId, operation);
 
     let outcomeUnknown = false;
-    operation.request = request<void>('/feed/swipe', { ...options, idempotencyKey: operation.key })
+    operation.request = request<SwipeResult | null>('/feed/swipe', {
+        ...options,
+        idempotencyKey: operation.key,
+    })
         .catch((error: unknown) => {
             outcomeUnknown =
                 error instanceof NetworkError || (error instanceof ApiError && error.status >= 500);
@@ -638,8 +646,8 @@ export async function sendSwipe(targetUserId: number, direction: SwipeAction): P
         })
         .finally(() => {
             operation.request = undefined;
-            if (!outcomeUnknown && pendingSuperlikes.get(targetUserId) === operation) {
-                pendingSuperlikes.delete(targetUserId);
+            if (!outcomeUnknown && pendingSwipes.get(operationId) === operation) {
+                pendingSwipes.delete(operationId);
             }
         });
 

@@ -171,9 +171,15 @@ export interface SuperlikesBalance {
 
 export type SwipeAction = 'like' | 'dislike' | 'super';
 
-export interface SwipeRequest {
+export interface SwipeResult {
     target_user_id: FeedItem['user_id'];
-    action: SwipeAction;
+    action: 'like' | 'dislike' | 'super_like';
+    superlikes: SuperlikesBalance;
+    match: {
+        match_id: number;
+        created: boolean;
+        reason: 'mutial_like' | 'super_like';
+    } | null;
 }
 
 export interface AnswerOption {

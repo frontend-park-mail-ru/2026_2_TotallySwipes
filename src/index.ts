@@ -1,7 +1,7 @@
 import { Router } from './router.js';
 import { getElement } from './utils/dom.js';
 import {
-    clearPendingSuperlikes,
+    clearPendingSwipes,
     getChatSummary,
     logout,
     onAccountBlocked,
@@ -107,7 +107,7 @@ function startApp() {
         chatSummary.clear();
         appSocket.disconnect();
         superlikesBalance.clearSuperlikesBalance();
-        clearPendingSuperlikes();
+        clearPendingSwipes();
         clearFeed();
     }
 

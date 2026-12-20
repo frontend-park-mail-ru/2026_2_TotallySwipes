@@ -205,6 +205,7 @@ export function renderFeedPage(
     };
 
     let lastSwipe: LastSwipe | null = null;
+    const balanceSessionVersion = superlikesBalance.getSessionVersion();
 
     const page: HTMLElement = document.createElement('section');
     page.className = 'feed';
@@ -255,9 +256,16 @@ export function renderFeedPage(
             updateUndo();
 
             sendSwipe(swiped.id, direction)
-                .then(() => {
+                .then((result) => {
+                    if (
+                        result &&
+                        result.superlikes &&
+                        balanceSessionVersion === superlikesBalance.getSessionVersion()
+                    ) {
+                        superlikesBalance.applySuperlikesBalance(result.superlikes);
+                    }
                     current.isPending = false;
-                    updateUndo();
+                    if (page.isConnected) updateUndo();
                 })
                 .catch((error) => {
                     if (!page.isConnected) return;
