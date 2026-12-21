@@ -19,7 +19,9 @@ interface MockChat {
     time: [number, number];
     unreadCount?: number;
     commonTags?: string[];
-    message?: { text: string; readByPeer?: boolean; system?: boolean } | { duration: number };
+    message?:
+        | { text: string; readByPeer?: boolean; system?: boolean }
+        | { type: 'voice' | 'video_note'; duration: number };
     previousText?: string;
     olderMessages?: number;
 }
@@ -72,7 +74,7 @@ const CHATS: MockChat[] = [
         daysAgo: 0,
         time: [17, 5],
         unreadCount: 1,
-        message: { duration: 24 },
+        message: { type: 'voice', duration: 24 },
     },
     {
         matchId: 96,
@@ -83,7 +85,7 @@ const CHATS: MockChat[] = [
         daysAgo: 0,
         time: [15, 30],
         unreadCount: 1,
-        message: { text: 'Увидимся в четверг?' },
+        message: { type: 'video_note', duration: 4.7961 },
     },
     {
         matchId: 97,
@@ -185,17 +187,17 @@ export function createMockChatCards(
 
             let lastMessage: ChatLastMessage | null = null;
             if (message) {
-                const isVoice = 'duration' in message;
-                const isSystem = !isVoice && message.system === true;
-                const readByPeer = isVoice || isSystem ? null : (message.readByPeer ?? null);
+                const isMedia = 'duration' in message;
+                const isSystem = !isMedia && message.system === true;
+                const readByPeer = isMedia || isSystem ? null : (message.readByPeer ?? null);
 
                 lastMessage = {
                     message_id: String(1000 + index),
                     seq: olderMessages + (previousText ? 2 : 1),
                     sender_id: isSystem ? null : readByPeer === null ? peerId : currentUserId,
-                    type: isSystem ? 'system' : isVoice ? 'voice' : 'text',
-                    text_preview: isVoice ? null : message.text,
-                    duration_seconds: isVoice ? message.duration : null,
+                    type: isSystem ? 'system' : isMedia ? message.type : 'text',
+                    text_preview: isMedia ? null : message.text,
+                    duration_seconds: isMedia ? message.duration : null,
                     created_at: activityAt,
                     is_read_by_peer: readByPeer,
                 };
@@ -295,7 +297,12 @@ function getMockChatHistory(chat: ChatCard, currentUserId: number): ChatMessage[
             attachment:
                 lastMessage.type === 'voice'
                     ? { url: `${location.origin}/voice/voice.mp3`, duration_seconds: 13 }
-                    : null,
+                    : lastMessage.type === 'video_note' && lastMessage.duration_seconds !== null
+                      ? {
+                            url: `${location.origin}/video/video.mp4`,
+                            duration_seconds: lastMessage.duration_seconds,
+                        }
+                      : null,
             created_at: lastMessage.created_at,
             edited_at: null,
             deleted_at: null,

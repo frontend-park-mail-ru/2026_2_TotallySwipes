@@ -1,12 +1,23 @@
 import { showToast } from '../toast/toast.js';
 
-const MAX_VOICE_DURATION_SECONDS = 5 * 60;
-const MAX_VOICE_SIZE = 5 * 1024 * 1024;
 const RECORDING_CHUNK_MS = 1000;
+const BYTES_PER_MB = 1024 * 1024;
 
-type OnVoiceReady = (file: Blob, durationSeconds: number) => void;
+type MediaType = 'voice' | 'video_note';
+type OnMediaReady = (type: MediaType, file: Blob, durationSeconds: number) => void;
 
-interface VoiceRecording {
+const limits = {
+    voice: { duration: 300, durationLabel: '5 минут', sizeMB: 5, stopReserveBytes: 64 * 1024 },
+    video_note: {
+        duration: 60,
+        durationLabel: '60 секунд',
+        sizeMB: 10,
+        stopReserveBytes: 512 * 1024,
+    },
+};
+
+interface MediaRecording {
+    type: MediaType;
     stream: MediaStream;
     recorder: MediaRecorder;
     chunks: Blob[];
@@ -15,16 +26,19 @@ interface VoiceRecording {
     stopTimer: number;
     stopNotice?: string;
     durationSeconds?: number;
-    onReady?: OnVoiceReady;
+    onReady?: OnMediaReady;
 }
 
-export function createVoiceRecording(onChange: () => void, isActive: () => boolean) {
-    let recording: VoiceRecording | undefined;
-    let draft: { file: Blob; durationSeconds: number } | undefined;
+export function createMediaRecording(onChange: () => void, isActive: () => boolean) {
+    let recording: MediaRecording | undefined;
+    let draft: { type: MediaType; file: Blob; durationSeconds: number } | undefined;
     let pendingRequest: { cancelled: boolean } | undefined;
 
-    function startRecording(stream: MediaStream) {
-        const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 96_000 });
+    function startRecording(type: MediaType, stream: MediaStream) {
+        const options: MediaRecorderOptions = { audioBitsPerSecond: 96_000 };
+        if (type === 'video_note') options.videoBitsPerSecond = 1_000_000;
+        const recorder = new MediaRecorder(stream, options);
+        const limit = limits[type];
         recorder.ondataavailable = collectChunk;
         recorder.onerror = () => {
             if (recording) recording.stopNotice = 'Запись прервалась';
@@ -33,6 +47,7 @@ export function createVoiceRecording(onChange: () => void, isActive: () => boole
 
         recorder.start(RECORDING_CHUNK_MS);
         recording = {
+            type,
             stream,
             recorder,
             chunks: [],
@@ -40,9 +55,11 @@ export function createVoiceRecording(onChange: () => void, isActive: () => boole
             startTime: performance.now(),
             stopTimer: window.setTimeout(
                 () => {
-                    if (recorder.state !== 'inactive') stopRecording('Лимит записи 5 минут');
+                    if (recorder.state !== 'inactive') {
+                        stopRecording(`Лимит записи ${limit.durationLabel}`);
+                    }
                 },
-                (MAX_VOICE_DURATION_SECONDS - 1) * 1000,
+                (limit.duration - 1) * 1000,
             ),
         };
     }
@@ -50,57 +67,72 @@ export function createVoiceRecording(onChange: () => void, isActive: () => boole
     function collectChunk({ data }: BlobEvent) {
         if (!recording || data.size === 0) return;
 
+        const limit = limits[recording.type];
+        const maxBytes = limit.sizeMB * BYTES_PER_MB;
         recording.size += data.size;
-        if (recording.size > MAX_VOICE_SIZE) stopRecording();
-        else recording.chunks.push(data);
+        if (recording.size <= maxBytes) recording.chunks.push(data);
+        if (recording.size >= maxBytes - limit.stopReserveBytes) stopRecording();
     }
 
     function finalizeRecording() {
         if (!recording) return;
 
-        const { recorder, chunks, size, stopNotice, onReady } = recording;
+        const { type, recorder, chunks, size, stopNotice, onReady } = recording;
+        const limit = limits[type];
         const durationSeconds = elapsedSeconds();
         clearRecording();
         if (!isActive()) return;
 
-        if (size > MAX_VOICE_SIZE) {
-            showToast('Запись больше 5 МБ. Запишите сообщение заново покороче');
+        if (size > limit.sizeMB * BYTES_PER_MB) {
+            showToast(`Запись больше ${limit.sizeMB} МБ. Запишите сообщение заново покороче`);
         } else if (size === 0) {
             showToast(
                 stopNotice
                     ? `${stopNotice}. Запишите сообщение заново`
-                    : 'Голосовое сообщение пустое',
+                    : type === 'voice'
+                      ? 'Голосовое сообщение пустое'
+                      : 'Кружочек пустой',
             );
-        } else if (durationSeconds > MAX_VOICE_DURATION_SECONDS) {
-            showToast('Запись дольше 5 минут. Запишите сообщение заново');
+        } else if (durationSeconds > limit.duration) {
+            showToast(`Запись дольше ${limit.durationLabel}. Запишите сообщение заново`);
         } else {
             const file = new Blob(chunks, { type: recorder.mimeType || chunks[0].type });
-            if (onReady) onReady(file, durationSeconds);
-            else draft = { file, durationSeconds };
+            if (onReady) onReady(type, file, durationSeconds);
+            else draft = { type, file, durationSeconds };
             if (stopNotice) showToast(stopNotice);
         }
         onChange();
     }
 
-    async function start() {
-        if (hasVoiceMessage() || pendingRequest || !isActive()) return;
+    async function start(type: MediaType) {
+        if (hasRecording() || pendingRequest || !isActive()) return;
 
         const request = { cancelled: false };
         pendingRequest = request;
         onChange();
         let stream: MediaStream | undefined;
         try {
-            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            stream = await navigator.mediaDevices.getUserMedia({
+                audio: true,
+                video:
+                    type === 'video_note'
+                        ? { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 480 } }
+                        : false,
+            });
             if (request.cancelled || !isActive()) {
                 stream.getTracks().forEach((track) => track.stop());
                 return;
             }
 
-            startRecording(stream);
+            startRecording(type, stream);
         } catch {
             stream?.getTracks().forEach((track) => track.stop());
             if (!request.cancelled && isActive()) {
-                showToast('Не удалось включить микрофон');
+                showToast(
+                    type === 'voice'
+                        ? 'Не удалось включить микрофон'
+                        : 'Не удалось включить камеру и микрофон',
+                );
             }
         } finally {
             pendingRequest = undefined;
@@ -126,7 +158,7 @@ export function createVoiceRecording(onChange: () => void, isActive: () => boole
 
     function cancel() {
         if (pendingRequest) pendingRequest.cancelled = true;
-        if (!hasVoiceMessage()) return;
+        if (!hasRecording()) return;
 
         draft = undefined;
         clearRecording();
@@ -143,23 +175,27 @@ export function createVoiceRecording(onChange: () => void, isActive: () => boole
         if (isActive()) onChange();
     }
 
-    function finish(onReady: OnVoiceReady) {
+    function finish(onReady: OnMediaReady) {
         if (draft) {
-            const { file, durationSeconds } = draft;
+            const { type, file, durationSeconds } = draft;
             draft = undefined;
             onChange();
-            onReady(file, durationSeconds);
+            onReady(type, file, durationSeconds);
         } else if (recording && !isFinishing()) {
             recording.onReady = onReady;
             stopRecording();
         }
     }
 
-    function hasVoiceMessage() {
+    function hasRecording() {
         return Boolean(recording || draft);
     }
 
-    function isRequestingMicrophone() {
+    function getVideoStream() {
+        return recording?.type === 'video_note' ? recording.stream : null;
+    }
+
+    function isRequestingPermission() {
         return Boolean(pendingRequest);
     }
 
@@ -181,8 +217,9 @@ export function createVoiceRecording(onChange: () => void, isActive: () => boole
         start,
         cancel,
         finish,
-        hasVoiceMessage,
-        isRequestingMicrophone,
+        hasRecording,
+        getVideoStream,
+        isRequestingPermission,
         isFinishing,
         isReady,
         elapsedSeconds,

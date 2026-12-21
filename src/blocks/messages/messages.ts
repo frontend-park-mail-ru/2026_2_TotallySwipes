@@ -21,8 +21,8 @@ import { formatAudioDuration, pluralize } from '../../utils/format.js';
 import { chatTemplate, initChatPanel, type MessagePayload } from '../chat/chat.js';
 import dialogListHbs from '../dialog-list/dialog-list.hbs';
 import { dialogRowTemplate } from '../dialog-row/dialog-row.js';
+import { createMediaRecording } from './media-recording.js';
 import messagesHbs from './messages.hbs';
-import { createVoiceRecording } from './voice-messages.js';
 
 const updateSelectionByPage = new WeakMap<Element, (chatId: string | undefined) => void>();
 const HISTORY_RETRY_DELAY_MS = 2_000;
@@ -481,22 +481,29 @@ function initChatSelection(
     });
 
     const chatComposer = getElement<HTMLFormElement>(page, '.chat__composer');
+    const recordingPreview = getElement<HTMLVideoElement>(chatComposer, '.chat-composer__preview');
     const chatTextInput = getElement<HTMLInputElement>(chatComposer, '.chat-composer__input');
     const sendButton = getElement<HTMLButtonElement>(chatComposer, '.chat-composer__send');
-    const recordButton = getElement<HTMLButtonElement>(chatComposer, '.chat-composer__record');
+    const voiceButton = getElement<HTMLButtonElement>(chatComposer, '.chat-composer__record');
+    const videoButton = getElement<HTMLButtonElement>(chatComposer, '.chat-composer__record_video');
+    const recordButtons = [
+        [voiceButton, 'voice'],
+        [videoButton, 'video_note'],
+    ] as const;
     const cancelButton = getElement<HTMLButtonElement>(chatComposer, '.chat-composer__cancel');
     const recordingStatus = getElement(chatComposer, '.chat-composer__recording-status');
     const recordingLabel = getElement(recordingStatus, '.chat-composer__recording-label');
     const recordingTime = getElement(chatComposer, '.chat-composer__recording-time');
     const sendLabel = getElement(sendButton, '.chat-composer__send-label');
     let recordingTimer: number | undefined;
-    const voice = createVoiceRecording(
+    let lastRecordButton = voiceButton;
+    const media = createMediaRecording(
         updateComposerButtons,
         () => page.isConnected && !listeners.signal.aborted,
     );
 
     function updateRecordingTime() {
-        recordingTime.textContent = formatAudioDuration(voice.elapsedSeconds());
+        recordingTime.textContent = formatAudioDuration(media.elapsedSeconds());
     }
 
     function syncRecordingTimer(isRecording: boolean) {
@@ -511,54 +518,64 @@ function initChatSelection(
 
     function updateComposerButtons() {
         const hasText = chatTextInput.value.trim().length > 0;
-        const hasVoiceMessage = voice.hasVoiceMessage();
-        const isFinishing = voice.isFinishing();
-        const isReady = voice.isReady();
-        const isRecording = hasVoiceMessage && !isFinishing && !isReady;
-        const recordHadFocus = document.activeElement === recordButton;
+        const hasRecording = media.hasRecording();
+        const isFinishing = media.isFinishing();
+        const isReady = media.isReady();
+        const isRecording = hasRecording && !isFinishing && !isReady;
+        const previewStream = isRecording ? media.getVideoStream() : null;
+        const recordHadFocus = document.activeElement === lastRecordButton;
         const recordingControlHadFocus =
             document.activeElement === cancelButton || document.activeElement === sendButton;
-        const hadVoiceMessage = chatComposer.classList.contains('chat-composer_recording');
+        const hadRecording = chatComposer.classList.contains('chat-composer_recording');
+        const recordingDisabled =
+            !readyChatId || chatTextInput.disabled || media.isRequestingPermission();
 
-        chatComposer.classList.toggle('chat-composer_recording', hasVoiceMessage);
-        chatTextInput.hidden = hasVoiceMessage;
-        recordButton.hidden = hasVoiceMessage || hasText;
-        recordButton.disabled =
-            !readyChatId || chatTextInput.disabled || voice.isRequestingMicrophone();
-        cancelButton.hidden = !hasVoiceMessage;
-        recordingStatus.hidden = !hasVoiceMessage;
+        chatComposer.classList.toggle('chat-composer_recording', hasRecording);
+        recordingPreview.hidden = !previewStream;
+        if (recordingPreview.srcObject !== previewStream)
+            recordingPreview.srcObject = previewStream;
+        chatTextInput.hidden = hasRecording;
+        for (const [button] of recordButtons) {
+            button.hidden = hasRecording || hasText;
+            button.disabled = recordingDisabled;
+        }
+        cancelButton.hidden = !hasRecording;
+        recordingStatus.hidden = !hasRecording;
         recordingStatus.toggleAttribute('data-recording', isRecording);
         const status = isReady ? 'Запись готова' : isFinishing ? 'Подготовка…' : 'Идёт запись';
         if (recordingLabel.textContent !== status) recordingLabel.textContent = status;
-        sendButton.hidden = !hasVoiceMessage && !hasText;
+        sendButton.hidden = !hasRecording && !hasText;
         sendButton.disabled = isFinishing;
-        sendButton.classList.toggle('button_icon-only', !hasVoiceMessage);
-        sendLabel.hidden = !hasVoiceMessage;
+        sendButton.classList.toggle('button_icon-only', !hasRecording);
+        sendLabel.hidden = !hasRecording;
         syncRecordingTimer(isRecording);
 
         if (
-            hasVoiceMessage &&
-            !hadVoiceMessage &&
+            hasRecording &&
+            !hadRecording &&
             (recordHadFocus || document.activeElement === document.body)
         ) {
-            cancelButton.focus();
+            sendButton.focus();
         }
-        if (hadVoiceMessage && !hasVoiceMessage && recordingControlHadFocus && readyChatId) {
-            recordButton.focus();
+        if (hadRecording && !hasRecording && recordingControlHadFocus && readyChatId) {
+            lastRecordButton.focus();
         }
     }
 
-    recordButton.addEventListener(
-        'click',
-        () => {
-            page.querySelectorAll<HTMLAudioElement>('.chat-message__audio').forEach((audio) => {
-                audio.pause();
-            });
-            if (!recordButton.disabled) voice.start();
-        },
-        { signal: listeners.signal },
-    );
-    cancelButton.addEventListener('click', voice.cancel, { signal: listeners.signal });
+    for (const [button, type] of recordButtons) {
+        button.addEventListener(
+            'click',
+            () => {
+                if (button.disabled) return;
+
+                lastRecordButton = button;
+                panel.pausePlayback();
+                media.start(type);
+            },
+            { signal: listeners.signal },
+        );
+    }
+    cancelButton.addEventListener('click', media.cancel, { signal: listeners.signal });
 
     chatTextInput.addEventListener('input', updateComposerButtons, { signal: listeners.signal });
     chatComposer.addEventListener(
@@ -568,9 +585,9 @@ function initChatSelection(
             const chatId = readyChatId;
             if (!chatId || chatTextInput.disabled) return;
 
-            if (voice.hasVoiceMessage()) {
-                voice.finish((file, durationSeconds) =>
-                    sender.send(chatId, { type: 'voice', file, durationSeconds }),
+            if (media.hasRecording()) {
+                media.finish((type, file, durationSeconds) =>
+                    sender.send(chatId, { type, file, durationSeconds }),
                 );
                 return;
             }
@@ -596,7 +613,12 @@ function initChatSelection(
         if (chatId !== readyChatId || !page.isConnected) return;
 
         panel.updateOutgoingMessage(chatId, messageId, {
-            text: payload.type === 'text' ? payload.text : undefined,
+            text:
+                payload.type === 'text'
+                    ? payload.text
+                    : payload.type === 'video_note'
+                      ? 'Кружочек'
+                      : undefined,
             audioUrl,
             durationSeconds: payload.type === 'voice' ? payload.durationSeconds : undefined,
             createdAt,
@@ -620,12 +642,13 @@ function initChatSelection(
     async function selectChat(chatId: string | undefined) {
         const version = ++selectionVersion;
         readyChatId = undefined;
-        voice.cancel();
+        media.cancel();
         activeChatId = chatId;
         dialogList.select(chatId);
         history.select(chatId);
 
         if (!chatId) {
+            chatTextInput.blur();
             panel.updateChat();
             return;
         }
@@ -680,7 +703,8 @@ function initChatSelection(
     function unsubscribe() {
         selectionVersion++;
         readyChatId = undefined;
-        voice.cancel();
+        media.cancel();
+        recordingPreview.srcObject = null;
         history.select(undefined);
         sender.clear();
         unsubscribeMessages();

@@ -60,17 +60,12 @@
 .chat__actions {
     display: flex;
     flex: none;
-    gap: 8px;
 }
 
 .chat__meeting {
     border: 0;
     text-decoration: none;
     white-space: nowrap;
-}
-
-.chat__more {
-    border-color: v.$color-border-strong;
 }
 
 .chat__body {
@@ -161,8 +156,7 @@
         color: inherit;
     }
 
-    .chat__meeting,
-    .chat__more {
+    .chat__meeting {
         justify-content: center;
         height: 44px;
         width: 44px;

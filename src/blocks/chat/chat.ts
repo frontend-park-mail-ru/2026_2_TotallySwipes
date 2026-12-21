@@ -17,15 +17,11 @@ const interestColors = new Map<string, AccentColor>([
     ['coffee', 'lilac'],
 ]);
 
-const mediaLabels: Partial<Record<ChatMessage['type'], string>> = {
-    voice: 'Голосовое сообщение',
-    video_note: 'Кружочек',
-};
-
 const timeFormat = new Intl.DateTimeFormat('ru', { hour: '2-digit', minute: '2-digit' });
 
 export type MessagePayload =
-    { type: 'text'; text: string } | { type: 'voice'; file: Blob; durationSeconds: number };
+    | { type: 'text'; text: string }
+    | { type: 'voice' | 'video_note'; file: Blob; durationSeconds: number };
 
 interface ChatViewState {
     details?: ChatDetails;
@@ -62,12 +58,17 @@ function chatMessageTemplate(
     const isIncoming = !isOutgoing;
     const isRead = message.seq <= peerLastReadSeq;
     const direction = isOutgoing ? 'out' : 'in';
-    const voice = message.type === 'voice' && !message.deleted_at ? message.attachment : null;
-    const audioUrl = voice && voice.url ? resolveChatMediaUrl(voice.url) : undefined;
-    const durationSeconds = voice ? voice.duration_seconds : undefined;
-    let text = message.text ?? mediaLabels[message.type] ?? 'Сообщение недоступно';
+    const attachment = message.deleted_at ? null : message.attachment;
+    const mediaUrl = attachment?.url ? resolveChatMediaUrl(attachment.url) : undefined;
+    const audioUrl = message.type === 'voice' ? mediaUrl : undefined;
+    const videoUrl = message.type === 'video_note' ? mediaUrl : undefined;
+    const durationSeconds = attachment?.duration_seconds;
+    let text = message.text ?? 'Сообщение недоступно';
     if (message.type === 'voice' && !audioUrl) {
         text = message.deleted_at ? 'Сообщение удалено' : 'Голосовое сообщение недоступно';
+    }
+    if (message.type === 'video_note' && !videoUrl) {
+        text = message.deleted_at ? 'Сообщение удалено' : 'Кружочек недоступен';
     }
 
     return chatMessageHbs({
@@ -79,6 +80,7 @@ function chatMessageTemplate(
         isIncoming,
         isRead,
         audioUrl,
+        videoUrl,
         durationSeconds,
         duration: durationSeconds === undefined ? '–:––' : formatAudioDuration(durationSeconds),
         statusLabel: isRead ? 'Прочитано' : 'Отправлено',
@@ -177,19 +179,26 @@ export function initChatPanel(
     const input = getElement<HTMLInputElement>(composer, '.chat-composer__input');
     const defaultPlaceholder = input.placeholder;
     const defaultInputLabel = input.ariaLabel;
+    const viewport = window.visualViewport;
     let currentChatId: string | undefined;
     let currentDetails: ChatDetails | undefined;
     let hasOlderMessages = false;
     let renderedMessageIds = new Set<string>();
-    let playingAudio: HTMLAudioElement | undefined;
+    let playingMedia: HTMLMediaElement | undefined;
 
     function checkVisibleRead() {
         if (!currentDetails || !panel.isConnected || document.hidden || listeners.signal.aborted)
             return;
 
-        const viewport = body.getBoundingClientRect();
-        const top = Math.max(viewport.top, 0);
-        const bottom = Math.min(viewport.bottom, window.innerHeight);
+        const historyBounds = body.getBoundingClientRect();
+        const visibleViewport =
+            viewport && (viewport.scale !== 1 || document.activeElement === input)
+                ? viewport
+                : undefined;
+        const viewportTop = visibleViewport?.offsetTop ?? 0;
+        const viewportHeight = visibleViewport?.height ?? window.innerHeight;
+        const top = Math.max(historyBounds.top, viewportTop);
+        const bottom = Math.min(historyBounds.bottom, viewportTop + viewportHeight);
         let seq = 0;
         for (const message of body.querySelectorAll<HTMLElement>('[data-incoming][data-seq]')) {
             const bounds = message.getBoundingClientRect();
@@ -210,20 +219,44 @@ export function initChatPanel(
     }
 
     const readListenerOptions = { passive: true, signal: listeners.signal };
-    const viewport = window.visualViewport;
     if (viewport) {
-        const resizeChat = () => {
+        let viewportFrame: number | undefined;
+        const syncChatViewport = () => {
             const wasAtEnd = body.scrollHeight - body.scrollTop - body.clientHeight <= 1;
-            if (viewport.scale === 1) {
+            if (
+                document.activeElement === input &&
+                viewport.scale === 1 &&
+                viewport.height < window.innerHeight
+            ) {
+                panel.style.setProperty('--chat-viewport-top', `${viewport.offsetTop}px`);
                 panel.style.setProperty('--chat-viewport-height', `${viewport.height}px`);
             } else {
+                panel.style.removeProperty('--chat-viewport-top');
                 panel.style.removeProperty('--chat-viewport-height');
             }
             if (wasAtEnd) body.scrollTop = body.scrollHeight;
             updateViewport();
         };
-        viewport.addEventListener('resize', resizeChat, readListenerOptions);
-        resizeChat();
+        const scheduleViewportSync = () => {
+            if (viewportFrame !== undefined) return;
+
+            viewportFrame = window.requestAnimationFrame(() => {
+                viewportFrame = undefined;
+                syncChatViewport();
+            });
+        };
+        viewport.addEventListener('resize', scheduleViewportSync, readListenerOptions);
+        viewport.addEventListener('scroll', scheduleViewportSync, readListenerOptions);
+        input.addEventListener('focus', syncChatViewport, readListenerOptions);
+        input.addEventListener('blur', syncChatViewport, readListenerOptions);
+        listeners.signal.addEventListener(
+            'abort',
+            () => {
+                if (viewportFrame !== undefined) window.cancelAnimationFrame(viewportFrame);
+            },
+            { once: true },
+        );
+        syncChatViewport();
     }
     body.addEventListener('scroll', updateViewport, readListenerOptions);
     historyButton.addEventListener('click', onLoadOlderMessages, { signal: listeners.signal });
@@ -242,19 +275,25 @@ export function initChatPanel(
             }
 
             const play = event.target.closest('.chat-message__play');
-            const voice = play && play.closest('.chat-message');
-            if (voice) {
-                const audio = getElement<HTMLAudioElement>(voice, '.chat-message__audio');
-                if (audio.paused) {
-                    if (playingAudio !== audio) playingAudio?.pause();
-                    playingAudio = audio;
-                    const errorLabel = getElement(voice, '.chat-message__audio-error');
+            const mediaBubble = play?.closest('.chat-message');
+            if (mediaBubble) {
+                const media = getElement<HTMLMediaElement>(
+                    mediaBubble,
+                    '.chat-message__audio, .chat-message__video',
+                );
+                if (media.paused) {
+                    if (playingMedia !== media) playingMedia?.pause();
+                    playingMedia = media;
+                    const errorLabel = getElement(
+                        mediaBubble,
+                        '.chat-message__audio-error, .chat-message__video-error',
+                    );
                     errorLabel.hidden = true;
-                    audio.play().catch((error: DOMException) => {
+                    media.play().catch((error: DOMException) => {
                         if (error.name !== 'AbortError') errorLabel.hidden = false;
                     });
                 } else {
-                    audio.pause();
+                    media.pause();
                 }
                 return;
             }
@@ -267,40 +306,50 @@ export function initChatPanel(
         { signal: listeners.signal },
     );
 
-    function updateVoicePlayer(event: Event) {
-        const audio = event.target;
-        if (!(audio instanceof HTMLAudioElement)) return;
+    function updateMediaPlayer(event: Event) {
+        const media = event.target;
+        if (!(media instanceof HTMLMediaElement)) return;
 
-        const voice = audio.closest('.chat-message');
-        if (!voice) return;
+        const bubble = media.closest('.chat-message');
+        if (!bubble) return;
 
         if (event.type === 'timeupdate') {
-            const duration = Number.isFinite(audio.duration)
-                ? audio.duration
-                : Number(audio.dataset.duration);
+            if (!(media instanceof HTMLAudioElement)) return;
+            const duration = Number.isFinite(media.duration)
+                ? media.duration
+                : Number(media.dataset.duration);
             if (duration > 0) {
-                getElement<HTMLProgressElement>(voice, '.chat-message__progress').value =
-                    audio.currentTime / duration;
+                getElement<HTMLProgressElement>(bubble, '.chat-message__progress').value =
+                    media.currentTime / duration;
             }
             return;
         }
 
-        const playing = !audio.paused && !audio.ended;
-        const button = getElement<HTMLButtonElement>(voice, '.chat-message__play');
+        const playing = !media.paused && !media.ended && !media.error;
+        const button = getElement<HTMLButtonElement>(bubble, '.chat-message__play');
         button.classList.toggle('chat-message__play_playing', playing);
+        if (media instanceof HTMLVideoElement) {
+            button.ariaLabel = playing ? 'Приостановить кружочек' : 'Воспроизвести кружочек';
+            if (event.type === 'error')
+                getElement(bubble, '.chat-message__video-error').hidden = false;
+        }
         if (event.type === 'playing') {
-            const marker = voice.querySelector<HTMLElement>('.chat-message__unplayed');
+            const marker = bubble.querySelector<HTMLElement>('.chat-message__unplayed');
             if (marker) marker.hidden = true;
         }
     }
+    // события аудио и медиа не всплывают слушаем их на ленте в фазе капчур
+    for (const type of ['play', 'playing', 'pause', 'ended', 'timeupdate', 'error']) {
+        body.addEventListener(type, updateMediaPlayer, { capture: true, signal: listeners.signal });
+    }
 
-    // события аудио не всплывают слушаем их на ленте в фазе капчур
-    for (const type of ['playing', 'pause', 'ended', 'timeupdate']) {
-        body.addEventListener(type, updateVoicePlayer, { capture: true, signal: listeners.signal });
+    function pausePlayback() {
+        playingMedia?.pause();
+        playingMedia = undefined;
     }
 
     function dispose() {
-        playingAudio?.pause();
+        pausePlayback();
         listeners.abort();
     }
 
@@ -348,6 +397,7 @@ export function initChatPanel(
             messageIds.add(message_id);
             return true;
         });
+        pausePlayback();
         body.innerHTML = chatBodyTemplate({ ...state, messages: uniqueMessages }, userId);
         renderedMessageIds = messageIds;
         body.scrollTop = details ? body.scrollHeight : 0;
@@ -466,6 +516,7 @@ export function initChatPanel(
         updateHistoryButton,
         updatePeerReadPosition,
         checkVisibleRead,
+        pausePlayback,
         dispose,
     };
 }
