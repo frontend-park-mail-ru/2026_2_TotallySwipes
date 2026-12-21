@@ -7,8 +7,13 @@ type MediaType = 'voice' | 'video_note';
 type OnMediaReady = (type: MediaType, file: Blob, durationSeconds: number) => void;
 
 const limits = {
-    voice: { duration: 300, durationLabel: '5 минут', sizeMB: 5 },
-    video_note: { duration: 60, durationLabel: '60 секунд', sizeMB: 10 },
+    voice: { duration: 300, durationLabel: '5 минут', sizeMB: 5, stopReserveBytes: 64 * 1024 },
+    video_note: {
+        duration: 60,
+        durationLabel: '60 секунд',
+        sizeMB: 10,
+        stopReserveBytes: 512 * 1024,
+    },
 };
 
 interface MediaRecording {
@@ -62,9 +67,11 @@ export function createMediaRecording(onChange: () => void, isActive: () => boole
     function collectChunk({ data }: BlobEvent) {
         if (!recording || data.size === 0) return;
 
+        const limit = limits[recording.type];
+        const maxBytes = limit.sizeMB * BYTES_PER_MB;
         recording.size += data.size;
-        if (recording.size > limits[recording.type].sizeMB * BYTES_PER_MB) stopRecording();
-        else recording.chunks.push(data);
+        if (recording.size <= maxBytes) recording.chunks.push(data);
+        if (recording.size >= maxBytes - limit.stopReserveBytes) stopRecording();
     }
 
     function finalizeRecording() {

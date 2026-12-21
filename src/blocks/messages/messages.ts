@@ -555,7 +555,7 @@ function initChatSelection(
             !hadRecording &&
             (recordHadFocus || document.activeElement === document.body)
         ) {
-            cancelButton.focus();
+            sendButton.focus();
         }
         if (hadRecording && !hasRecording && recordingControlHadFocus && readyChatId) {
             lastRecordButton.focus();
