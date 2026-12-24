@@ -1,7 +1,7 @@
 <article class="profile-card {{mix}}" data-id="{{id}}">
     <div class="profile-card__gallery">
         {{#each imgPath}}
-            <img class="profile-card__photo {{#if @first}}profile-card__photo_visible{{/if}}" src="{{this}}" alt="photo" draggable="false">
+            <img class="profile-card__photo{{#if @first}} profile-card__photo_visible{{/if}}" src="{{this}}" alt="photo" draggable="false"{{#unless @first}} aria-hidden="true"{{/unless}}>
         {{/each}}
 
         {{{pager}}}

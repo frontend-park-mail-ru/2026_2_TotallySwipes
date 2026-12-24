@@ -18,6 +18,7 @@ export interface StepProps {
     state: StepState;
     /** Цвет: акцентный цвет палитры или `primary` (нейтральный, цвет основного текста). */
     color: AccentColor | 'primary';
+    checkEntering?: boolean;
 }
 
 /**

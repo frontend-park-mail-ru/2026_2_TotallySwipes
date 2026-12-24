@@ -120,6 +120,7 @@
 }
 
 .auth__tabs {
+    isolation: isolate;
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 4px;
@@ -129,6 +130,7 @@
 }
 
 .auth__tab {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -137,15 +139,49 @@
     @include v.text-style('body-16-semibold');
     color: v.$color-text-secondary;
     text-decoration: none;
-    transition: background-color 0.15s;
+    transition: color v.$motion-control;
 }
 
 .auth__tab_active {
-    background: v.$color-surface;
     color: v.$color-text-primary;
+}
+
+.auth__tab_active::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: v.$color-surface;
     box-shadow:
         0 4px 10px -6px rgba(0, 0, 0, 0.2),
         0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.auth__tabs_switching .auth__tab_active::before {
+    animation: auth-tab-slide 180ms v.$motion-ease-out;
+}
+
+.auth__tabs_switching .auth__tab_active:last-child::before {
+    --auth-tab-offset: calc(-100% - 4px);
+}
+
+.auth__tabs_switching + .login-form,
+.auth__tabs_switching + .register-form {
+    animation: auth-form-enter 180ms v.$motion-ease-out;
+}
+
+@keyframes auth-tab-slide {
+    from {
+        translate: var(--auth-tab-offset, calc(100% + 4px));
+    }
+}
+
+@keyframes auth-form-enter {
+    from {
+        opacity: 0;
+        translate: 0 6px;
+    }
 }
 
 // Планшет: двухколоночная раскладка сохраняется, интро и стикеры уменьшаются.

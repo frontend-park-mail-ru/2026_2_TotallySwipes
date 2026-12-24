@@ -3,7 +3,7 @@
         <{{../itemTag}} class="steps__item steps__item_color_{{color}} steps__item_state_{{state}}"{{#if ../isInteractive}} type="button" data-index="{{@index}}"{{/if}}>
             <span class="steps__bar"></span>
             <span class="steps__label">
-                <span class="steps__check"></span>
+                <span class="steps__check{{#if checkEntering}} steps__check_entering{{/if}}"></span>
                 {{number}}
             </span>
         </{{../itemTag}}>

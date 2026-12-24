@@ -171,3 +171,14 @@ $mobile-width: 440px;
         border: 0;
     }
 }
+
+.place-search__counter > .pill {
+    animation: place-search-counter-enter 170ms ease-out;
+}
+
+@keyframes place-search-counter-enter {
+    from {
+        opacity: 0;
+        translate: 4px;
+    }
+}

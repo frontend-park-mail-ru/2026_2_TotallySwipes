@@ -127,7 +127,7 @@ export function initFeedFilter(root: HTMLElement, { onApply }: FeedFilterParams)
     function onDocumentKeydown(event: KeyboardEvent) {
         if (event.key === 'Escape' && !isInsideModal(event)) {
             close();
-            button.focus();
+            button.focus({ preventScroll: true });
         }
     }
 
@@ -140,6 +140,7 @@ export function initFeedFilter(root: HTMLElement, { onApply }: FeedFilterParams)
     }
 
     function close() {
+        if (form.contains(document.activeElement)) button.focus({ preventScroll: true });
         form.hidden = true;
         button.setAttribute('aria-expanded', 'false');
         document.removeEventListener('click', onDocumentClick);

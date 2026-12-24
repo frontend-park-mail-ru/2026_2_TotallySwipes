@@ -98,7 +98,7 @@ export function initMatchesFilter(root: HTMLElement, { onApply }: MatchesFilterP
     function onDocumentKeydown(event: KeyboardEvent) {
         if (event.key === 'Escape') {
             close();
-            button.focus();
+            button.focus({ preventScroll: true });
         }
     }
 
@@ -115,6 +115,7 @@ export function initMatchesFilter(root: HTMLElement, { onApply }: MatchesFilterP
             settleTimer = null;
         }
         resetDrag();
+        if (form.contains(document.activeElement)) button.focus({ preventScroll: true });
         form.hidden = true;
         button.setAttribute('aria-expanded', 'false');
         document.removeEventListener('click', onDocumentClick);
@@ -213,10 +214,7 @@ export function initMatchesFilter(root: HTMLElement, { onApply }: MatchesFilterP
     topElement.addEventListener('pointerup', endDrag);
     topElement.addEventListener('pointercancel', endDrag);
 
-    closeButton.addEventListener('click', () => {
-        close();
-        button.focus();
-    });
+    closeButton.addEventListener('click', close);
 
     form.addEventListener('input', updateValidity);
 

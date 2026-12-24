@@ -368,11 +368,10 @@ export function initStack(
                               animation.transitionProperty === 'transform',
                       )
                 : undefined;
-        const timer =
-            duration > 0
-                ? window.setTimeout(() => finish(true), duration + TRANSITION_GRACE_MS)
-                : undefined;
-        if (duration === 0) finish(true);
+        const timer = transition
+            ? window.setTimeout(() => finish(true), duration + TRANSITION_GRACE_MS)
+            : undefined;
+        if (!transition) finish(true);
     }
 
     /**

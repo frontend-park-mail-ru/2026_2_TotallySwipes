@@ -477,15 +477,18 @@ export function renderProfileEditPage(
     }
 
     function updateAboutCounter() {
-        getElement(page, '.profile-edit__counter').textContent =
-            `${[...page.elements.about.value].length} / ${ABOUT_MAX_LENGTH}`;
+        const count = [...page.elements.about.value].length;
+        const counter = getElement(page, '.profile-edit__counter');
+        counter.textContent = `${count} / ${ABOUT_MAX_LENGTH}`;
+        counter.toggleAttribute('data-limit', count >= ABOUT_MAX_LENGTH);
     }
 
     function updateInterestsCounter() {
         const count = interestBoxes(page).filter((box) => box.checked).length;
 
-        getElement(page, '.profile-edit__interests-count').textContent =
-            `${count} из ${INTERESTS_MAX_COUNT}`;
+        const counter = getElement(page, '.profile-edit__interests-count');
+        counter.textContent = `${count} из ${INTERESTS_MAX_COUNT}`;
+        counter.toggleAttribute('data-limit', count >= INTERESTS_MAX_COUNT);
     }
 
     /**

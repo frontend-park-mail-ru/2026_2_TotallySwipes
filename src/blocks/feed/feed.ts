@@ -424,10 +424,7 @@ export function renderFeedPage(
 
                 fillStack(stackElement, state);
                 updateLayers(stackElement);
-                if (wasExhausted) {
-                    const detailsElement = getElement(page, '.feed__details');
-                    detailsElement.innerHTML = detailsHtml(state);
-                }
+                if (wasExhausted) detailsElement.innerHTML = detailsHtml(state);
                 updateEmpty();
             })
             .catch((error) => {

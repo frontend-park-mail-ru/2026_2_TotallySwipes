@@ -2,6 +2,7 @@
 
 .match-notification-overlay {
     --match-notification-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    --match-notification-travel: var(--match-notification-bottom);
 
     position: fixed;
     inset: auto 16px var(--match-notification-bottom);
@@ -10,6 +11,16 @@
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     pointer-events: none;
+    transform: translateY(calc(100% + var(--match-notification-travel)));
+    transition: transform 250ms v.$motion-ease-out;
+}
+
+.match-notification-overlay_visible {
+    transform: none;
+}
+
+.match-notification-overlay_immediate {
+    transition: none;
 }
 
 .match-notification-overlay__status {
@@ -37,23 +48,17 @@
         v.$shadow-sticker,
         0 1px 2px rgb(20 20 20 / 8%);
     rotate: -2deg;
-    transform-origin: bottom left;
-    opacity: 0;
     visibility: hidden;
-    transition:
-        opacity 160ms ease-in,
-        visibility 160ms;
-}
-
-.match-notification-overlay_immediate .match-notification,
-.match-notification-overlay_visible .match-notification {
-    transition: none;
+    transition: visibility 0s 250ms;
 }
 
 .match-notification-overlay_visible .match-notification {
-    opacity: 1;
     visibility: visible;
-    animation: match-notification-settle 600ms ease-out both;
+    transition-delay: 0s;
+}
+
+.match-notification-overlay_immediate .match-notification {
+    transition: none;
 }
 
 .match-notification__icon {
@@ -112,6 +117,8 @@
         }
 
         .match-notification-overlay {
+            --match-notification-travel: 40svh;
+
             bottom: clamp(
                 var(--match-notification-bottom),
                 calc(anchor(--match-notification-controls top, 0px) + 16px),
@@ -128,24 +135,6 @@
 
 .match-notification-overlay_visible .match-notification__heart {
     animation: match-notification-heart-appear 420ms ease-out both;
-}
-
-@keyframes match-notification-settle {
-    from {
-        translate: 0 -8px;
-    }
-
-    60% {
-        translate: 0 -2px;
-    }
-
-    80% {
-        translate: 0 -4px;
-    }
-
-    to {
-        translate: none;
-    }
 }
 
 @keyframes match-notification-join {

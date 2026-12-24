@@ -23,6 +23,11 @@
     box-shadow: v.$shadow-popover;
 }
 
+.feed__filter-panel:not([hidden]) {
+    animation: popover-enter v.$motion-panel v.$motion-ease-out;
+    transform-origin: top right;
+}
+
 .feed__filter-panel[hidden] {
     display: none;
 }
@@ -44,6 +49,9 @@
     }
 
     .feed__filter-panel {
+        --popover-offset: 16px;
+        --popover-scale: 1;
+
         position: fixed;
         inset: auto 0 0;
         width: min(100%, 452px);

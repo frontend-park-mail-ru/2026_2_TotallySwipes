@@ -43,11 +43,10 @@ export function nextPhoto(card: HTMLElement, clientX: number, clientY: number) {
     const side: Side = clientX < center ? 'left' : 'right';
 
     const photos = Array.from(getAllElements(galleryElement, '.profile-card__photo'));
+    if (photos.length < 2) return;
     const visibleIndex = photos.findIndex((element) =>
         element.classList.contains('profile-card__photo_visible'),
     );
-    photos[visibleIndex].classList.remove('profile-card__photo_visible');
-
     let nextIndex: number;
 
     if (side === 'right') {
@@ -56,7 +55,10 @@ export function nextPhoto(card: HTMLElement, clientX: number, clientY: number) {
         nextIndex = visibleIndex - 1 < 0 ? photos.length - 1 : visibleIndex - 1;
     }
 
+    photos[visibleIndex].classList.remove('profile-card__photo_visible');
+    photos[visibleIndex].setAttribute('aria-hidden', 'true');
     photos[nextIndex].classList.add('profile-card__photo_visible');
+    photos[nextIndex].removeAttribute('aria-hidden');
 
     const pagerElement = galleryElement.querySelector('.profile-card__pager');
     if (pagerElement instanceof HTMLElement) {

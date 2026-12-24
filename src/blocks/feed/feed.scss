@@ -39,6 +39,12 @@
     z-index: auto;
 }
 
+.feed__stack .swipe-stack__card_leaving_like,
+.feed__stack .swipe-stack__card_leaving_dislike {
+    transition-duration: 0.5s;
+    transition-timing-function: ease;
+}
+
 .feed__actions {
     display: flex;
     align-items: center;
@@ -81,6 +87,17 @@
     padding: 34px clamp(16px, 2.3vw, 32px) 40px;
     background-color: v.$color-surface;
     box-sizing: border-box;
+}
+
+.feed__details > .profile-details {
+    animation: feed-details-enter v.$motion-control v.$motion-ease-out;
+}
+
+@keyframes feed-details-enter {
+    from {
+        opacity: 0;
+        transform: translateX(4px);
+    }
 }
 
 .feed__detail-header {

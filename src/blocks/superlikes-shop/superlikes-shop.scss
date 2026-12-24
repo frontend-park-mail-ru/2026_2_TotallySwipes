@@ -57,6 +57,11 @@
     box-shadow: v.$shadow-panel;
 }
 
+.superlikes-shop__popover:not([hidden]) {
+    animation: popover-enter v.$motion-panel v.$motion-ease-out;
+    transform-origin: top right;
+}
+
 .superlikes-shop__popover[hidden] {
     display: none;
 }
@@ -103,6 +108,9 @@
     }
 
     .superlikes-shop__popover {
+        --popover-offset: 16px;
+        --popover-scale: 1;
+
         width: 100%;
         padding: 16px;
     }

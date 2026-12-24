@@ -126,6 +126,12 @@
     text-decoration: underline;
 }
 
+.ticket__link {
+    transition:
+        color v.$motion-control,
+        text-decoration-color v.$motion-control;
+}
+
 .ticket__link-icon {
     display: block;
     flex-shrink: 0;

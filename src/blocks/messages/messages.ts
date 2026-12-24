@@ -19,6 +19,7 @@ import type { RouteParams, Router } from '../../router.js';
 import { getElement } from '../../utils/dom.js';
 import { formatAudioDuration, pluralize } from '../../utils/format.js';
 import { chatTemplate, initChatPanel, type MessagePayload } from '../chat/chat.js';
+import { animateUnreadIncrease } from '../counter/counter.js';
 import dialogListHbs from '../dialog-list/dialog-list.hbs';
 import { dialogRowTemplate } from '../dialog-row/dialog-row.js';
 import { createMediaRecording } from './media-recording.js';
@@ -376,6 +377,7 @@ function initDialogList(page: HTMLElement, cards: ChatCard[], userId: number) {
 
     function renderChatCard(card: ChatCard) {
         const chatId = card.chat_id;
+        const previousUnread = cardsById.get(chatId)?.unread_count;
         const row = rowsById.get(chatId);
         const listItem = row ? row.parentElement : document.createElement('li');
         if (!listItem) return;
@@ -404,6 +406,9 @@ function initDialogList(page: HTMLElement, cards: ChatCard[], userId: number) {
             dialogList.insertBefore(listItem, followingItem);
         }
         if (wasFocused) nextRow.focus({ preventScroll: true });
+        if (previousUnread !== undefined && card.unread_count > previousUnread) {
+            animateUnreadIncrease(getElement(nextRow, '.dialog-row__badge'));
+        }
     }
 
     function applyChatCard(card: ChatCard) {
@@ -497,6 +502,7 @@ function initChatSelection(
     const sendLabel = getElement(sendButton, '.chat-composer__send-label');
     let recordingTimer: number | undefined;
     let lastRecordButton = voiceButton;
+    let hadText = false;
     const media = createMediaRecording(
         updateComposerButtons,
         () => page.isConnected && !listeners.signal.aborted,
@@ -529,6 +535,13 @@ function initChatSelection(
         const hadRecording = chatComposer.classList.contains('chat-composer_recording');
         const recordingDisabled =
             !readyChatId || chatTextInput.disabled || media.isRequestingPermission();
+
+        if (!readyChatId || hasRecording) {
+            delete chatComposer.dataset.actionMotion;
+        } else if (hasText !== hadText) {
+            chatComposer.dataset.actionMotion = hasText ? 'send' : 'record';
+        }
+        hadText = hasText;
 
         chatComposer.classList.toggle('chat-composer_recording', hasRecording);
         recordingPreview.hidden = !previewStream;

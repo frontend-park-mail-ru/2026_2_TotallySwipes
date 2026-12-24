@@ -78,6 +78,9 @@ export function initSuperlikesShop(root: HTMLElement, superlikesBalance: Superli
     }
 
     function setOpen(isOpen: boolean) {
+        if (!isOpen && popover.contains(document.activeElement)) {
+            toggle.focus({ preventScroll: true });
+        }
         popover.hidden = !isOpen;
         toggle.setAttribute('aria-expanded', String(isOpen));
         if (isOpen) loadPrice();
@@ -201,7 +204,9 @@ export function initSuperlikesShop(root: HTMLElement, superlikesBalance: Superli
         if (event.target instanceof Node && !root.contains(event.target)) setOpen(false);
     };
     const onKeydown = (event: KeyboardEvent) => {
-        if (event.key === 'Escape') setOpen(false);
+        if (event.key !== 'Escape' || popover.hidden) return;
+        if (event.target instanceof Element && event.target.closest('dialog[open]')) return;
+        setOpen(false);
     };
 
     // Вернулись из оплаты кнопкой «Назад»: страница восстановлена как была.
