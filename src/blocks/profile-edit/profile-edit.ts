@@ -363,6 +363,7 @@ export function renderProfileEditPage(
     let saveState: SaveState = 'idle';
     let editedWhileSaving = false;
     let isLoaded = false;
+    let disposePhotos: (() => void) | undefined;
     let disposeLocation: (() => void) | undefined;
 
     load();
@@ -373,7 +374,7 @@ export function renderProfileEditPage(
                 if (!page.isConnected) return;
 
                 content.innerHTML = profilePhotosTemplate('card_sticky') + fieldsTemplate(profile);
-                initProfilePhotos(getElement(content, '.profile-photos'), {
+                disposePhotos = initProfilePhotos(getElement(content, '.profile-photos'), {
                     photos: profile.photos,
                     onSettled: refreshSidebarUser,
                 });
@@ -591,6 +592,7 @@ export function renderProfileEditPage(
 
     return () => {
         disposeShop();
+        disposePhotos?.();
         disposeLocation?.();
     };
 }

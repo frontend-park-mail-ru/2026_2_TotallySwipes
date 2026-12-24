@@ -30,7 +30,11 @@ import {
 import { createAppSocket } from './api/chat-socket.js';
 import { createChatSummary } from './chat-summary.js';
 import { createSuperlikesBalance } from './superlikes.js';
-import { showMatchNotification } from './blocks/match-notification/match-notification.js';
+import {
+    clearMatchNotification,
+    initMatchNotification,
+    showMatchNotification,
+} from './blocks/match-notification/match-notification.js';
 import { updateSidebarUnreadCount } from './blocks/sidebar/sidebar.js';
 import { refreshRuntimeConfig, startRuntimeConfig, stopRuntimeConfig } from './runtime-config.js';
 
@@ -75,9 +79,12 @@ function startApp() {
             .refreshSuperlikesBalance()
             .catch((error) => console.error('Не удалось обновить баланс суперлайков:', error));
     });
+    initMatchNotification();
     appSocket.subscribeToMatchNotifications(showMatchNotification);
     let unsubscribeFromMessages: (() => void) | undefined;
     let disposeFeed: (() => void) | undefined;
+    let disposeMatches: (() => void) | undefined;
+    let disposePlaceSearch: (() => void) | undefined;
     let disposeProfileEdit: (() => void) | undefined;
 
     async function startChatSession() {
@@ -109,6 +116,9 @@ function startApp() {
         superlikesBalance.clearSuperlikesBalance();
         clearPendingSwipes();
         clearFeed();
+        clearMatches();
+        clearPlaceSearch();
+        clearMatchNotification();
     }
 
     const messagesPage = withLayout((root, router, params) => {
@@ -137,6 +147,16 @@ function startApp() {
     function clearFeed() {
         disposeFeed?.();
         disposeFeed = undefined;
+    }
+
+    function clearMatches() {
+        disposeMatches?.();
+        disposeMatches = undefined;
+    }
+
+    function clearPlaceSearch() {
+        disposePlaceSearch?.();
+        disposePlaceSearch = undefined;
     }
 
     onFeatureDisabled(() => {
@@ -283,8 +303,20 @@ function startApp() {
         )
         .register('/test', withLayout(renderTestPage))
         .register('/test/result', withLayout(renderTestResultPage))
-        .register('/matches', withLayout(renderMatchesPage))
-        .register('/matches/:matchId/places', withLayout(renderPlaceSearchPage))
+        .register(
+            '/matches',
+            withLayout((root) => {
+                clearMatches();
+                disposeMatches = renderMatchesPage(root);
+            }),
+        )
+        .register(
+            '/matches/:matchId/places',
+            withLayout((root, router, params) => {
+                clearPlaceSearch();
+                disposePlaceSearch = renderPlaceSearchPage(root, router, params);
+            }),
+        )
         .register(
             '/profile',
             withLayout((root) => {
@@ -328,6 +360,9 @@ function startApp() {
             updateSidebarUnreadCount(chatSummary.getUnreadChatCount());
             if (path !== ONBOARDING_PATH && !isAuthenticated()) stopRuntimeConfig();
             if (path !== '/') clearFeed();
+            if (path !== '/matches') clearMatches();
+            if (!/^\/matches\/[^/]+\/places$/.test(path)) clearPlaceSearch();
+            if (GUEST_PATHS.includes(path)) clearMatchNotification();
             if (path !== '/profile') clearProfileEdit();
             if (path === '/messages' || /^\/messages\/[^/]+$/.test(path)) return;
 

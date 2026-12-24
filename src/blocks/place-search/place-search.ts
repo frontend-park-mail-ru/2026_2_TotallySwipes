@@ -153,7 +153,7 @@ function fillStack(stackElement: HTMLElement, state: PlaceSearchState) {
         if (!state.search?.events[nextIndex]) break;
 
         const html = ticketTemplate(
-            'swipe-stack__card',
+            'swipe-stack__card ticket_voting',
             toTicketView(state.search.events[nextIndex]),
         );
         stackElement.insertAdjacentHTML('afterbegin', html);
@@ -195,12 +195,9 @@ export function renderPlaceSearchPage(root: HTMLElement, router: Router, params:
         if (!search) return;
 
         const total = search.events.length;
-        const isVoting = search.status === 'voting';
-        votingElement.hidden = !isVoting;
+        votingElement.hidden = search.status !== 'voting';
         screenElement.innerHTML = '';
-        if (!isVoting) {
-            counterElement.innerHTML = '';
-        }
+        counterElement.innerHTML = '';
 
         switch (search.status) {
             case 'voting': {
@@ -208,6 +205,7 @@ export function renderPlaceSearchPage(root: HTMLElement, router: Router, params:
 
                 const draft = loadDraft(state.userId, search.searchId) ?? [];
                 state.decisions = validDecisions(draft, search.events);
+                stackElement.replaceChildren();
                 fillStack(stackElement, state);
                 updateLayers(stackElement);
                 updateProgress();
@@ -343,6 +341,7 @@ export function renderPlaceSearchPage(root: HTMLElement, router: Router, params:
             }
         },
         directions: ['like', 'dislike'],
+        trackLikeProgress: true,
     });
 
     async function submitResults(): Promise<void> {
@@ -424,20 +423,21 @@ export function renderPlaceSearchPage(root: HTMLElement, router: Router, params:
     updateProgress();
 
     function updateProgress() {
+        if (!page.isConnected) return;
+
         undoButton.disabled = state.decisions.length === 0 || isSubmitting;
 
-        if (state.search?.status !== 'voting') return;
+        const search = state.search;
+        if (!search || search.status !== 'voting' || search.events.length === 0) return;
 
-        const total = state.search.events.length;
-        if (total === 0) {
-            counterElement.innerHTML = '';
-            return;
-        }
-
+        const total = search.events.length;
         const current = Math.min(state.decisions.length + 1, total);
+        const text = `${current} из ${total}`;
+        if (counterElement.textContent?.trim() === text) return;
+
         counterElement.innerHTML = pillTemplate({
             icon: null,
-            text: `${current} из ${total}`,
+            text,
             size: 's',
             color: 'lilac',
         });
@@ -456,14 +456,12 @@ export function renderPlaceSearchPage(root: HTMLElement, router: Router, params:
         } else {
             saveDraft(state.userId, search.searchId, state.decisions);
         }
-        updateProgress();
-
         const event = search.events[state.decisions.length];
         if (!event) return;
 
         stackElement.insertAdjacentHTML(
             'beforeend',
-            ticketTemplate('swipe-stack__card', toTicketView(event)),
+            ticketTemplate('swipe-stack__card ticket_voting', toTicketView(event)),
         );
         if (stackElement.children.length > 3) {
             stackElement.firstElementChild?.remove();
@@ -472,7 +470,10 @@ export function renderPlaceSearchPage(root: HTMLElement, router: Router, params:
         const card = stackElement.lastElementChild;
         if (!(card instanceof HTMLElement)) return;
 
-        stack.unswipe(card, last.direction);
         updateLayers(stackElement);
+        updateProgress();
+        stack.unswipe(card, last.direction);
     }
+
+    return stack.dispose;
 }

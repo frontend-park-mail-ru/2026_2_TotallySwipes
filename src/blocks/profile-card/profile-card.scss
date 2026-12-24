@@ -68,6 +68,30 @@
     opacity: var(--swipe-super, 0);
 }
 
+.profile-card__swipe-stamp[data-swipe-threshold] {
+    animation: profile-card-stamp-accent 220ms ease-out;
+}
+
+@keyframes profile-card-stamp-accent {
+    0% {
+        scale: 0.9;
+    }
+
+    38% {
+        translate: 0 -4px;
+        scale: 1.15;
+    }
+
+    70% {
+        translate: none;
+        scale: 0.98;
+    }
+
+    100% {
+        scale: 1;
+    }
+}
+
 .profile-card__info {
     padding: 14px 12px 6px;
 }

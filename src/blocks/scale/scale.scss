@@ -44,7 +44,13 @@
     border-radius: 16px;
     background-color: v.$color-surface;
     @include v.text-style('body-16-semibold');
-    transition: 0.2s;
+    transition:
+        background-color 0.2s,
+        border-color 0.2s,
+        border-width 0.2s,
+        box-shadow 0.2s,
+        color 0.2s,
+        transform 0.2s;
 }
 
 .scale__option:hover .scale__input:not(:disabled, :checked) + .scale__box {

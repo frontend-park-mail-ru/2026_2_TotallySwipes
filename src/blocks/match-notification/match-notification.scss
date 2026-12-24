@@ -1,29 +1,24 @@
 @use '../../variables' as v;
 
 .match-notification-overlay {
-    --match-notification-bottom: calc(24px + env(safe-area-inset-bottom));
-    --match-notification-hidden: translateY(calc(100% + var(--match-notification-bottom)));
+    --match-notification-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
 
     position: fixed;
     inset: auto 16px var(--match-notification-bottom);
-    z-index: 1000;
+    z-index: 999;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: center;
-    visibility: hidden;
     pointer-events: none;
-    transform: var(--match-notification-hidden);
-    transition:
-        transform 250ms ease,
-        visibility 250ms;
 }
 
-.match-notification-overlay_visible {
-    visibility: visible;
-    transform: none;
-
-    @starting-style {
-        transform: var(--match-notification-hidden);
-    }
+.match-notification-overlay__status {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 .match-notification {
@@ -31,8 +26,7 @@
     display: flex;
     align-items: center;
     gap: 5px;
-    width: 529px;
-    max-width: 100%;
+    width: min(529px, 100%);
     min-height: 62px;
     padding-inline: 11px;
     border: 4px solid v.$color-on-primary;
@@ -42,16 +36,131 @@
     box-shadow:
         v.$shadow-sticker,
         0 1px 2px rgb(20 20 20 / 8%);
-    transform: rotate(-2deg);
+    rotate: -2deg;
+    transform-origin: bottom left;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+        opacity 160ms ease-in,
+        visibility 160ms;
+}
+
+.match-notification-overlay_immediate .match-notification,
+.match-notification-overlay_visible .match-notification {
+    transition: none;
+}
+
+.match-notification-overlay_visible .match-notification {
+    opacity: 1;
+    visibility: visible;
+    animation: match-notification-settle 600ms ease-out both;
 }
 
 .match-notification__icon {
+    position: relative;
     flex-shrink: 0;
     width: 33px;
     height: 33px;
+    overflow: hidden;
+}
+
+.match-notification__icon::before,
+.match-notification__icon::after,
+.match-notification__heart {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: url('/icons/match-notification-heart.svg') center / contain no-repeat;
+}
+
+.match-notification__icon::before {
+    --match-notification-heart-offset: -8px;
+
+    clip-path: inset(0 50% 0 0);
+}
+
+.match-notification__icon::after {
+    --match-notification-heart-offset: 8px;
+
+    clip-path: inset(0 0 0 50%);
+}
+
+.match-notification__heart {
+    z-index: 1;
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 1px v.$color-on-primary;
 }
 
 .match-notification__text {
     margin: 0;
+    overflow-wrap: anywhere;
     @include v.text-style('body-16-semibold');
+}
+
+@media (max-width: v.$breakpoint-mobile) {
+    :root:has(.layout:not(.layout_mobile-fullscreen)) .match-notification-overlay {
+        --match-notification-bottom: calc(
+            #{v.$layout-mobile-nav-height} + 16px + env(safe-area-inset-bottom, 0px)
+        );
+    }
+
+    @supports (bottom: anchor(--match-notification-controls top, 0px)) {
+        .feed__actions,
+        .place-search__actions,
+        .layout_mobile-fullscreen .chat__composer:not([hidden]) {
+            anchor-name: --match-notification-controls;
+        }
+
+        .match-notification-overlay {
+            bottom: clamp(
+                var(--match-notification-bottom),
+                calc(anchor(--match-notification-controls top, 0px) + 16px),
+                40svh
+            );
+        }
+    }
+}
+
+.match-notification-overlay_visible .match-notification__icon::before,
+.match-notification-overlay_visible .match-notification__icon::after {
+    animation: match-notification-join 360ms ease-out both;
+}
+
+.match-notification-overlay_visible .match-notification__heart {
+    animation: match-notification-heart-appear 420ms ease-out both;
+}
+
+@keyframes match-notification-settle {
+    from {
+        translate: 0 -8px;
+    }
+
+    60% {
+        translate: 0 -2px;
+    }
+
+    80% {
+        translate: 0 -4px;
+    }
+
+    to {
+        translate: none;
+    }
+}
+
+@keyframes match-notification-join {
+    from {
+        translate: var(--match-notification-heart-offset) 0;
+    }
+}
+
+@keyframes match-notification-heart-appear {
+    0%,
+    80% {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
 }

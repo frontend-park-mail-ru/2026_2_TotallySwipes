@@ -1,6 +1,9 @@
 @use '../../variables.scss' as v;
 
 .swipe-stack {
+    --swipe-stack-leave-duration: 260ms;
+    --swipe-stack-rest-y: -5px;
+
     position: relative;
     z-index: 1;
 }
@@ -9,21 +12,22 @@
     position: absolute;
     inset: 0;
     transition:
-        transform 0.5s,
-        opacity 0.5s;
+        transform 220ms ease-out,
+        opacity 220ms ease-out;
     transform-origin: bottom center;
     box-shadow: v.$shadow-card;
     user-select: none;
 }
 
 .swipe-stack__card_layer_1 {
-    transform: translateY(-5px);
+    transform: translateY(var(--swipe-stack-rest-y));
     cursor: grab;
 }
 
 .swipe-stack__card_layer_2 {
     --stack-stamp-visible: 0;
-    transform: rotate(-3deg);
+    transform: translateY(calc(var(--swipe-stack-rest-y) * var(--swipe-stack-preview, 0)))
+        rotate(calc(-3deg * (1 - var(--swipe-stack-preview, 0))));
     pointer-events: none;
 }
 
@@ -48,7 +52,30 @@
     opacity: 0;
 }
 
+.swipe-stack__card_leaving_like,
+.swipe-stack__card_leaving_dislike,
+.swipe-stack__card_leaving_super {
+    transition-duration: var(--swipe-stack-leave-duration);
+    transition-timing-function: cubic-bezier(0.25, 0.6, 0.35, 1);
+}
+
+.swipe-stack_previewing .swipe-stack__card_layer_2 {
+    transition: transform 90ms ease-out;
+}
+
+.swipe-stack__card_return-start {
+    transition: none;
+}
+
 .swipe-stack__card_dragging {
     transition: none;
     cursor: grabbing;
+}
+
+.swipe-stack__card_dragging,
+.swipe-stack__card_leaving_like,
+.swipe-stack__card_leaving_dislike,
+.swipe-stack__card_leaving_super,
+.swipe-stack__card_return-start {
+    z-index: 6;
 }

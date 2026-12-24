@@ -52,8 +52,7 @@ export function matchesFilterTemplate(): string {
  * @param {Object} params
  * @param {function(MatchesFilter): void} params.onApply - Вызывается по "Показать симпатии"
  *     с условиями поиска и по "Сбросить" с пустым объектом.
- * @returns {{reset: function(): void}} reset - Сбрасывает поиск снаружи, например из заглушки
- *     "Никого не нашли": так же, как кнопка "Сбросить".
+ * @returns Сброс поиска из заглушки и закрытие панели при уходе со страницы.
  */
 export function initMatchesFilter(root: HTMLElement, { onApply }: MatchesFilterParams) {
     const filterElement = getElement(root, '.matches__filter');
@@ -111,6 +110,10 @@ export function initMatchesFilter(root: HTMLElement, { onApply }: MatchesFilterP
     }
 
     function close() {
+        if (settleTimer !== null) {
+            clearTimeout(settleTimer);
+            settleTimer = null;
+        }
         resetDrag();
         form.hidden = true;
         button.setAttribute('aria-expanded', 'false');
@@ -237,5 +240,5 @@ export function initMatchesFilter(root: HTMLElement, { onApply }: MatchesFilterP
 
     fillSearchFilter(form, {});
 
-    return { reset };
+    return { reset, close };
 }

@@ -98,17 +98,12 @@ export function renderMatchesPage(root: HTMLElement) {
 
     const unsubscribe = subscribeToRuntimeConfig(syncMeetups);
 
-    const { reset } = initMatchesFilter(page, { onApply: applyFilter });
-    resetSearchButton.addEventListener('click', reset);
+    const filter = initMatchesFilter(page, { onApply: applyFilter });
+    resetSearchButton.addEventListener('click', filter.reset);
 
     loadMore();
 
     function syncMeetups() {
-        if (!page.isConnected) {
-            unsubscribe();
-            return;
-        }
-
         const enabled = isPlaceSearchEnabled();
         gridElement.querySelectorAll('.match-card').forEach((card) => {
             const menu = getElement(card, '.match-card__menu');
@@ -140,7 +135,7 @@ export function renderMatchesPage(root: HTMLElement) {
     }
 
     function loadMore() {
-        if (state.isLoading) return;
+        if (state.isLoading || !page.isConnected) return;
 
         const currentListId = listId;
         const isActual = () => currentListId === listId;
@@ -187,4 +182,10 @@ export function renderMatchesPage(root: HTMLElement) {
                 moreButton.disabled = false;
             });
     }
+
+    return () => {
+        listId++;
+        unsubscribe();
+        filter.close();
+    };
 }

@@ -213,3 +213,172 @@
         padding-top: 0;
     }
 }
+
+.ticket_voting {
+    background-color: transparent;
+}
+
+.ticket_voting .ticket__gallery::before,
+.ticket_voting .ticket__info::before {
+    position: absolute;
+    background-color: v.$color-surface;
+    mask:
+        radial-gradient(circle 16px at var(--ticket-seam-edge) top, transparent 98%, black),
+        radial-gradient(circle 16px at var(--ticket-seam-edge) bottom, transparent 98%, black);
+    mask-composite: intersect;
+    content: '';
+}
+
+.ticket_voting .ticket__gallery::before {
+    --ticket-seam-edge: right;
+
+    inset: -8px -16px -8px -8px;
+    border-radius: 30px 0 0 30px;
+}
+
+.ticket_voting .ticket__info {
+    isolation: isolate;
+    border-left-color: transparent;
+}
+
+.ticket_voting .ticket__info::before {
+    --ticket-seam-edge: left;
+
+    inset: -8px -8px -8px -2px;
+    z-index: -1;
+    display: block;
+    width: auto;
+    height: auto;
+    border-left: 2px dashed v.$color-border-strong;
+    border-radius: 0 30px 30px 0;
+    transform: none;
+}
+
+.ticket_voting .ticket__info::after,
+.ticket_voting .ticket__divider::after {
+    display: none;
+}
+
+@media (max-width: v.$breakpoint-mobile) {
+    .ticket_voting .ticket__gallery::before,
+    .ticket_voting .ticket__info::before {
+        mask:
+            radial-gradient(circle 12px at left var(--ticket-seam-edge), transparent 98%, black),
+            radial-gradient(circle 12px at right var(--ticket-seam-edge), transparent 98%, black);
+        mask-composite: intersect;
+    }
+
+    .ticket_voting .ticket__gallery::before {
+        --ticket-seam-edge: bottom;
+
+        inset: -8px -8px -12px;
+        border-radius: 30px 30px 0 0;
+    }
+
+    .ticket_voting .ticket__info {
+        flex-grow: 1;
+    }
+
+    .ticket_voting .ticket__info::before {
+        --ticket-seam-edge: top;
+
+        inset: -12px -8px -8px;
+        border: 0;
+        border-radius: 0 0 30px 30px;
+    }
+}
+
+.ticket_voting .ticket__divider {
+    position: relative;
+    z-index: 1;
+    display: block;
+    flex: 0 0 0;
+    margin-inline-start: -16px;
+    inset-inline-start: 14px;
+    pointer-events: none;
+}
+
+.ticket_voting .ticket__divider::after {
+    position: absolute;
+    inset: 8px auto 8px 0;
+    display: block;
+    width: 16px;
+    background: linear-gradient(
+        to right,
+        v.$color-accent-lilac,
+        color-mix(in srgb, v.$color-accent-lilac 80%, v.$color-accent-lilac-ink)
+    );
+    clip-path: polygon(
+        0 0,
+        calc(100% * var(--swipe-tear, 0)) 0,
+        0 calc(100% * var(--swipe-tear, 0))
+    );
+    transition:
+        clip-path 220ms ease-out,
+        opacity 220ms ease-out;
+    content: '';
+}
+
+.ticket_voting .ticket__info {
+    translate: 0;
+    transition: translate 220ms ease-out;
+}
+
+.ticket_voting.swipe-stack__card_leaving_like {
+    --swipe-tear: 1;
+    --ticket-tear-duration: calc(var(--swipe-stack-leave-duration) / 2);
+
+    transform: translate(32px, var(--swipe-stack-rest-y));
+    transition:
+        transform var(--swipe-stack-leave-duration) ease-out,
+        opacity calc(var(--swipe-stack-leave-duration) / 4) linear
+            calc(var(--swipe-stack-leave-duration) * 0.75);
+}
+
+.ticket_voting.swipe-stack__card_leaving_like .ticket__divider::after {
+    opacity: 0;
+    transition:
+        clip-path var(--ticket-tear-duration) linear,
+        opacity var(--ticket-tear-duration) linear var(--ticket-tear-duration);
+}
+
+.ticket_voting.swipe-stack__card_leaving_like .ticket__info {
+    translate: 110%;
+    transition: translate var(--ticket-tear-duration) linear var(--ticket-tear-duration);
+}
+
+.ticket_voting.swipe-stack__card_dragging .ticket__divider::after,
+.ticket_voting.swipe-stack__card_return-start,
+.ticket_voting.swipe-stack__card_return-start .ticket__divider::after,
+.ticket_voting.swipe-stack__card_return-start .ticket__info {
+    transition: none;
+}
+
+@media (max-width: v.$breakpoint-mobile) {
+    .ticket_voting .ticket__divider {
+        display: flex;
+        flex: 0 0 24px;
+        margin-inline-start: 0;
+        inset-inline-start: auto;
+    }
+
+    .ticket_voting .ticket__divider::after {
+        inset: 50% 8px auto;
+        width: auto;
+        height: 12px;
+        background: linear-gradient(
+            to bottom,
+            v.$color-accent-lilac,
+            color-mix(in srgb, v.$color-accent-lilac 80%, v.$color-accent-lilac-ink)
+        );
+        clip-path: polygon(
+            100% 0,
+            100% calc(100% * var(--swipe-tear, 0)),
+            calc(100% * (1 - var(--swipe-tear, 0))) 0
+        );
+    }
+
+    .ticket_voting.swipe-stack__card_leaving_like .ticket__info {
+        translate: 110% 24px;
+    }
+}

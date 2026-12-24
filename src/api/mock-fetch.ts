@@ -1,4 +1,4 @@
-import { installMockChatSocket } from './mock-chat-socket.js';
+import { emitMockMatch, installMockChatSocket } from './mock-chat-socket.js';
 import { MOCK_ROUTES, checkAccess } from './mocks.js';
 
 export const USE_MOCKS = import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === 'true';
@@ -56,6 +56,18 @@ async function mockFetch(url: string, options: RequestInit = {}): Promise<Respon
         typeof route === 'function'
             ? route(parsedUrl, { ...options, body: parseBody(options.body) })
             : route;
+
+    if (
+        method === 'POST' &&
+        path === '/api/v1/feed/swipe' &&
+        mock.status >= 200 &&
+        mock.status < 300 &&
+        location.pathname === '/' &&
+        new URLSearchParams(location.search).get('demo') === 'match'
+    ) {
+        const swipe = parseBody(options.body) as { action?: string } | null;
+        if (swipe?.action === 'like') emitMockMatch();
+    }
 
     return jsonResponse(mock.body, mock.status);
 }

@@ -14,6 +14,8 @@ type ChatCommand =
           data: { chat_id: string; last_read_seq: number };
       };
 
+let activeMockSocket: MockChatSocket | undefined;
+
 class MockChatSocket {
     readyState: number = WebSocket.CONNECTING;
     onopen: ((event: Event) => void) | null = null;
@@ -42,10 +44,15 @@ class MockChatSocket {
         if (this.readyState >= WebSocket.CLOSING) return;
 
         this.readyState = WebSocket.CLOSING;
+        if (activeMockSocket === this) activeMockSocket = undefined;
         queueMicrotask(() => {
             this.readyState = WebSocket.CLOSED;
             this.onclose?.(new CloseEvent('close', { code: 1000, wasClean: true }));
         });
+    }
+
+    emitMatch() {
+        if (this.readyState === WebSocket.OPEN) this.emit({ type: 'match.created' });
     }
 
     private emit(packet: object) {
@@ -106,11 +113,16 @@ class MockChatSocket {
     }
 }
 
+export function emitMockMatch() {
+    activeMockSocket?.emitMatch();
+}
+
 export function installMockChatSocket() {
     window.WebSocket = new Proxy(window.WebSocket, {
         construct(target, args, newTarget) {
             if (String(args[0]) === CHAT_SOCKET_URL && args[1] === undefined) {
-                return new MockChatSocket();
+                activeMockSocket = new MockChatSocket();
+                return activeMockSocket;
             }
 
             return Reflect.construct(target, args, newTarget);

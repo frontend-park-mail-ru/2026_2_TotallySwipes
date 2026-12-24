@@ -240,6 +240,7 @@ export function renderFeedPage(
     });
 
     const stack = initStack(stackElement, {
+        previewNextCard: true,
         onSwipe(card: HTMLElement, direction: SwipeAction) {
             const swiped = state.profiles.find((profile) => profile.id === Number(card.dataset.id));
             // const swiped = state.profiles[state.index];
@@ -501,10 +502,14 @@ export function renderFeedPage(
         if (!(card instanceof HTMLElement)) return;
 
         updateEmpty();
-        stack.unswipe(card, direction);
         updateLayers(stackElement);
+        stack.unswipe(card, direction);
         detailsElement.innerHTML = detailsHtml(state);
     }
 
-    return unsubscribeFromSuperlikes;
+    return () => {
+        feedFilter.close();
+        stack.dispose();
+        unsubscribeFromSuperlikes();
+    };
 }

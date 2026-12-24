@@ -35,6 +35,9 @@
     background: v.$color-surface;
     color: v.$color-text-primary;
     @include v.text-style('body-16-regular');
+    transition:
+        background-color 0.2s,
+        border-color 0.2s;
 }
 
 .chat-composer__input::placeholder {
@@ -55,6 +58,10 @@
 .chat-composer__cancel,
 .chat-composer__send {
     flex: none;
+    transition:
+        background-color 0.2s,
+        border-color 0.2s,
+        color 0.2s;
 }
 
 .chat-composer__cancel,
@@ -66,6 +73,27 @@
 .chat-composer__cancel {
     border: 1.5px solid v.$color-border-strong;
     color: v.$color-text-primary;
+}
+
+.chat-composer__icon {
+    transition: filter 0.2s;
+}
+
+.chat-composer__input:enabled:hover {
+    border-color: v.$color-border-hover;
+    background-color: v.$color-bg-subtle;
+}
+
+.chat-composer__record:enabled:hover,
+.chat-composer__cancel:enabled:hover {
+    border-color: v.$color-primary;
+    background-color: v.$color-primary;
+    color: v.$color-on-primary;
+}
+
+.chat-composer__record:enabled:hover .chat-composer__icon,
+.chat-composer__cancel:enabled:hover .chat-composer__icon {
+    filter: brightness(0) invert(1);
 }
 
 .chat-composer__preview[hidden],

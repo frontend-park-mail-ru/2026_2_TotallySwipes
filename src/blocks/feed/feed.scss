@@ -35,6 +35,10 @@
     align-self: center;
 }
 
+.feed__stack.swipe-stack {
+    z-index: auto;
+}
+
 .feed__actions {
     display: flex;
     align-items: center;

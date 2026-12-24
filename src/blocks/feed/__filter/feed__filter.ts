@@ -76,7 +76,7 @@ function datingGoalHint(key: DatingGoal | null): string {
  * @param {HTMLElement} root - Элемент, внутри которого отрисован feedFilterTemplate.
  * @param {Object} params
  * @param {function(SearchFilter): void} params.onApply - Вызывается после сохранения фильтра.
- * @returns {{open: function(): void}} open - Открывает панель снаружи, например из заглушки.
+ * @returns Открытие панели из заглушки и закрытие при уходе со страницы.
  */
 export function initFeedFilter(root: HTMLElement, { onApply }: FeedFilterParams) {
     const filterElement = getElement(root, '.feed__filter');
@@ -208,5 +208,5 @@ export function initFeedFilter(root: HTMLElement, { onApply }: FeedFilterParams)
             console.error('Не удалось загрузить фильтр:', error);
         });
 
-    return { open };
+    return { open, close };
 }
