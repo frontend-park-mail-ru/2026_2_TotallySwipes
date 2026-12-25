@@ -288,7 +288,7 @@ export function renderPlaceSearchPage(root: HTMLElement, router: Router, params:
 
             renderState();
         } catch (error) {
-            console.error('Не удалось загрузить подбор мест:', error);
+            // console.error('Не удалось загрузить подбор мест:', error);
             if (!page.isConnected) {
                 return;
             }
@@ -384,7 +384,7 @@ export function renderPlaceSearchPage(root: HTMLElement, router: Router, params:
             state.search = toPlaceSearchView(result);
             renderState();
         } catch (error) {
-            console.error('Не удалось отправить результаты подбора:', error);
+            // console.error('Не удалось отправить результаты подбора:', error);
             if (animationFinished) await animationFinished;
             if (!page.isConnected) return;
 

@@ -38,8 +38,8 @@ export async function loadSidebarUser(sidebar: HTMLElement) {
     try {
         const user = await getCurrentUser();
         userContainer.innerHTML = userPreviewTemplate(user);
-    } catch (error) {
-        console.error('Не удалось загрузить пользователя:', error);
+    } catch {
+        // console.error('Не удалось загрузить пользователя:', error);
         // TODO: Обработать экран неудачного запроса за пользователем
     }
 }

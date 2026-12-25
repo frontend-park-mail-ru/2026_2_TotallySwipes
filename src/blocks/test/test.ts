@@ -204,7 +204,7 @@ export function renderTestPage(root: HTMLElement, router: Router): void {
             const test = toTest(data);
             start(userId, test, restoreState(draft, test));
         } catch (error) {
-            console.error('Не удалось загрузить тест:', error);
+            // console.error('Не удалось загрузить тест:', error);
             if (!page.isConnected) return;
 
             if (isNetworkError(error)) {
@@ -350,7 +350,7 @@ export function renderTestPage(root: HTMLElement, router: Router): void {
                     router.go('/test/result');
                 }
             } catch (error) {
-                console.error('Не удалось отправить ответы теста:', error);
+                // console.error('Не удалось отправить ответы теста:', error);
                 state.isSubmitting = false;
 
                 if (page.isConnected) {

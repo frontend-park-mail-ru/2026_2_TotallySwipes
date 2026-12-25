@@ -292,17 +292,15 @@ export function renderFeedPage(
                         if (error.superlikes) {
                             superlikesBalance.applySuperlikesBalance(error.superlikes);
                         } else {
-                            superlikesBalance
-                                .refreshSuperlikesBalance()
-                                .catch((error) =>
-                                    console.error('Не удалось обновить баланс суперлайков:', error),
-                                );
+                            superlikesBalance.refreshSuperlikesBalance().catch(() => {
+                                // console.error('Не удалось обновить баланс суперлайков:', error);
+                            });
                         }
                         showToast('Суперлайков не осталось');
                         return;
                     }
 
-                    console.error('Не удалось отправить свайп:', error);
+                    // console.error('Не удалось отправить свайп:', error);
                     if (isNetworkError(error)) {
                         showOfflineToast();
                     } else {
@@ -401,9 +399,9 @@ export function renderFeedPage(
             }
         },
     );
-    superlikesBalance
-        .loadSuperlikesBalance()
-        .catch((error) => console.error('Не удалось загрузить баланс суперлайков:', error));
+    superlikesBalance.loadSuperlikesBalance().catch(() => {
+        // console.error('Не удалось загрузить баланс суперлайков:', error);
+    });
 
     /**
      * Догружает следующую страницу ленты, если она есть и загрузка ещё не идёт.
@@ -434,7 +432,7 @@ export function renderFeedPage(
                 updateEmpty();
             })
             .catch((error) => {
-                console.error('Не удалось загрузить ленту:', error);
+                // console.error('Не удалось загрузить ленту:', error);
                 if (!page.isConnected || profiles !== state.profiles) return;
 
                 if (error instanceof ApiError && error.code === 'LOCATION_REQUIRED') {

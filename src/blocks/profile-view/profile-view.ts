@@ -124,7 +124,7 @@ export function renderProfileViewPage(
                 }
             })
             .catch((error) => {
-                console.error('Не удалось загрузить анкету:', error);
+                // console.error('Не удалось загрузить анкету:', error);
                 if (!page.isConnected) return;
                 if (redirectToLogin && redirectToLogin(error)) return;
 

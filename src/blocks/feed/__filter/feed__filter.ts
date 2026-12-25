@@ -171,7 +171,7 @@ export function initFeedFilter(root: HTMLElement, { onApply }: FeedFilterParams)
         try {
             current = await setSearchFilter(filter);
         } catch (error) {
-            console.error('Не удалось сохранить фильтр:', error);
+            // console.error('Не удалось сохранить фильтр:', error);
             if (!root.isConnected) return;
 
             if (isNetworkError(error)) {
@@ -205,8 +205,8 @@ export function initFeedFilter(root: HTMLElement, { onApply }: FeedFilterParams)
             hint.textContent = `· ${goal}`;
             hint.hidden = goal === '';
         })
-        .catch((error) => {
-            console.error('Не удалось загрузить фильтр:', error);
+        .catch(() => {
+            // console.error('Не удалось загрузить фильтр:', error);
         });
 
     return { open, close };

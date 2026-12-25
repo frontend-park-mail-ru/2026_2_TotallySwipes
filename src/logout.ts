@@ -7,7 +7,7 @@ async function handleLogout() {
         await logout();
         location.replace('/login');
     } catch (error) {
-        console.error('Не удалось завершить сессию:', error);
+        // console.error('Не удалось завершить сессию:', error);
         if (isNetworkError(error)) {
             showOfflineToast();
             return;

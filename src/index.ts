@@ -75,9 +75,9 @@ function startApp() {
     const appSocket = createAppSocket(handleChatSummary, superlikesBalance.applySuperlikesBalance);
     appSocket.subscribeToReconnect(() => {
         refreshChatSummary();
-        superlikesBalance
-            .refreshSuperlikesBalance()
-            .catch((error) => console.error('Не удалось обновить баланс суперлайков:', error));
+        superlikesBalance.refreshSuperlikesBalance().catch(() => {
+            // console.error('Не удалось обновить баланс суперлайков:', error);
+        });
     });
     initMatchNotification();
     appSocket.subscribeToMatchNotifications(showMatchNotification);
@@ -102,10 +102,10 @@ function startApp() {
             if (requestVersion === summaryRequestVersion && isAuthenticated()) {
                 handleChatSummary(summary);
             }
-        } catch (error) {
-            if (requestVersion === summaryRequestVersion) {
-                console.error('Не удалось загрузить сводку чатов:', error);
-            }
+        } catch {
+            // if (requestVersion === summaryRequestVersion) {
+            //     console.error('Не удалось загрузить сводку чатов:', error);
+            // }
         }
     }
 
@@ -226,7 +226,7 @@ function startApp() {
                 stopRuntimeConfig();
             }
         } catch (error) {
-            console.error('Не удалось проверить сессию после регистрации:', error);
+            // console.error('Не удалось проверить сессию после регистрации:', error);
             if (isNetworkError(error)) {
                 showOfflineToast();
                 leaveRegistration();
@@ -260,7 +260,7 @@ function startApp() {
             endSession();
             stopRuntimeConfig();
         } catch (error) {
-            console.error('Не удалось завершить сессию на сервере:', error);
+            // console.error('Не удалось завершить сессию на сервере:', error);
             if (isNetworkError(error)) {
                 showOfflineToast();
                 router.go('/', { replace: true });
@@ -385,7 +385,7 @@ async function checkSession() {
         await restoreSession();
     } catch (error) {
         if (root.inert) return;
-        console.error('Не удалось восстановить сессию:', error);
+        // console.error('Не удалось восстановить сессию:', error);
         showModal({
             ...(isNetworkError(error) ? OFFLINE_MODAL : SERVER_ERROR_MODAL),
             onClose: checkSession,
@@ -404,17 +404,17 @@ function registerServiceWorker() {
     if ('serviceWorker' in navigator) {
         navigator.serviceWorker
             .register('/sw.js')
-            .then(function (registration) {
-                registration.addEventListener('updatefound', () => {
-                    const installingWorker = registration.installing;
-                    console.log('A new service worker is being installed:', installingWorker);
-                });
-            })
-            .catch(function (error) {
-                console.log('Service worker registration failed:', error);
+            // .then(function (registration) {
+            //     registration.addEventListener('updatefound', () => {
+            //         const installingWorker = registration.installing;
+            //         console.log('A new service worker is being installed:', installingWorker);
+            //     });
+            // })
+            .catch(function () {
+                // console.log('Service worker registration failed:', error);
             });
     } else {
-        console.log('Service workers are not supported.');
+        // console.log('Service workers are not supported.');
     }
 }
 

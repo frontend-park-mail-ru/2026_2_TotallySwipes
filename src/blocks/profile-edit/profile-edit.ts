@@ -398,8 +398,8 @@ export function renderProfileEditPage(
                     save();
                 });
             })
-            .catch((error) => {
-                console.error('Не удалось загрузить профиль:', error);
+            .catch(() => {
+                // console.error('Не удалось загрузить профиль:', error);
                 if (!page.isConnected) return;
 
                 showModal({ ...LOAD_ERROR_MODAL, onClose: load });
@@ -548,7 +548,7 @@ export function renderProfileEditPage(
             setSaveState(editedWhileSaving ? 'idle' : 'saved');
             refreshSidebarUser();
         } catch (error) {
-            console.error('Не удалось сохранить профиль:', error);
+            // console.error('Не удалось сохранить профиль:', error);
             if (!page.isConnected) return;
 
             setSaveState('idle');

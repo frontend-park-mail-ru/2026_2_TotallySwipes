@@ -88,9 +88,9 @@ export function renderMatchesPage(root: HTMLElement) {
             .then(() => {
                 getElement(card, '.match-card__new').remove();
             })
-            .catch((error) => {
+            .catch(() => {
                 card.dataset.new = '';
-                console.error('Не удалось отметить мэтч просмотренным:', error);
+                // console.error('Не удалось отметить мэтч просмотренным:', error);
             });
     });
 
@@ -164,7 +164,7 @@ export function renderMatchesPage(root: HTMLElement) {
                 page.classList.toggle('matches_filtered', Object.keys(state.filter).length > 0);
             })
             .catch((error) => {
-                console.error('Не удалось загрузить симпатии:', error);
+                // console.error('Не удалось загрузить симпатии:', error);
                 if (!page.isConnected || !isActual()) return;
 
                 if (isNetworkError(error)) {

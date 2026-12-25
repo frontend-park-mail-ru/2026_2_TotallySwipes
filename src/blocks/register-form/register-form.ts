@@ -344,7 +344,7 @@ export function initRegisterForm(root: HTMLElement, props: RegisterFormProps = {
         try {
             [profile, filter] = await Promise.all([getProfile(), getSearchFilter()]);
         } catch (error) {
-            console.error('Не удалось загрузить анкету:', error);
+            // console.error('Не удалось загрузить анкету:', error);
 
             if (!root.isConnected) return;
 
