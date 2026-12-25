@@ -31,6 +31,7 @@
 
 .feed__stack {
     width: min(100%, calc(var(--stack-height) * 400 / 572));
+    height: var(--stack-height);
     aspect-ratio: 400 / 572;
     align-self: center;
 }
@@ -148,6 +149,7 @@
     .feed__stack {
         width: min(100%, 400px);
         max-width: max(288px, calc((100svh - var(--layout-nav-height, 0px) - 248px) * 328 / 480));
+        height: auto;
         aspect-ratio: 328 / 480;
         margin-top: 26px;
     }

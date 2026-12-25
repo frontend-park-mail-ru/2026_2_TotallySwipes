@@ -78,6 +78,7 @@ $mobile-width: 440px;
     --swipe-stack-leave-duration: 420ms;
 
     width: min(100%, 864px);
+    z-index: auto;
 }
 
 .place-search__stack .swipe-stack__card_layer_1 {
