@@ -75,6 +75,8 @@ $mobile-width: 440px;
 }
 
 .place-search__stack {
+    --swipe-stack-leave-duration: 420ms;
+
     width: min(100%, 864px);
 }
 

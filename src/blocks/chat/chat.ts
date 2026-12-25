@@ -128,18 +128,24 @@ function initChatHeader(header: HTMLElement, signal: AbortSignal) {
     const initial = getElement(header, '.chat__initial');
     const nameText = getElement(header, '.chat__name-text');
     const ageText = getElement(header, '.chat__age');
+    let canMeetup = false;
 
     function syncMeetup() {
-        meetingLink.hidden = !isPlaceSearchEnabled();
+        const hidden = !canMeetup || !isPlaceSearchEnabled();
+        actions.hidden = hidden;
+        meetingLink.hidden = hidden;
     }
 
-    syncMeetup();
+    function setCanMeetup(available: boolean) {
+        canMeetup = available;
+        syncMeetup();
+    }
+
     signal.addEventListener('abort', subscribeToRuntimeConfig(syncMeetup), { once: true });
 
-    return (chat: ChatCard | undefined) => {
+    function updateHeader(chat: ChatCard | undefined) {
         header.classList.toggle('chat__header_empty', !chat);
         profileLink.hidden = !chat;
-        actions.hidden = !chat;
         if (!chat) return;
 
         const { peer, match_id: matchId } = chat;
@@ -155,7 +161,9 @@ function initChatHeader(header: HTMLElement, signal: AbortSignal) {
         if (peer.avatar_url && photo.getAttribute('src') !== peer.avatar_url) {
             photo.src = peer.avatar_url;
         }
-    };
+    }
+
+    return { updateHeader, setCanMeetup };
 }
 
 export function chatTemplate(): string {
@@ -172,7 +180,7 @@ export function initChatPanel(
 ) {
     const listeners = new AbortController();
     const header = getElement(panel, '.chat__header');
-    const updateHeader = initChatHeader(header, listeners.signal);
+    const { updateHeader, setCanMeetup } = initChatHeader(header, listeners.signal);
     const body = getElement(panel, '.chat__body');
     const historyButton = getElement<HTMLButtonElement>(panel, '.chat__load-more');
     const composer = getElement(panel, '.chat__composer');
@@ -510,6 +518,7 @@ export function initChatPanel(
 
     return {
         updateChat,
+        setCanMeetup,
         appendMessage,
         updateOutgoingMessage,
         prependMessages,

@@ -20,7 +20,11 @@ interface DragInfo {
 }
 
 interface StackOptions {
-    onSwipe: (card: HTMLElement, direction: SwipeAction) => void;
+    onSwipe: (
+        card: HTMLElement,
+        direction: SwipeAction,
+        animationFinished: Promise<boolean>,
+    ) => void;
     onTap?: (card: HTMLElement, clientX: number, clientY: number) => void;
     canSwipe?: (direction: SwipeAction) => boolean;
     directions?: SwipeAction[];
@@ -30,7 +34,7 @@ interface StackOptions {
 
 interface StackOperation {
     card: HTMLElement;
-    finish: (commit: boolean) => void;
+    finish: (completed: boolean) => void;
 }
 
 function clamp01(value: number): number {
@@ -117,8 +121,8 @@ function resetCard(card: HTMLElement) {
  *
  * @param {HTMLElement} stackElement - Контейнер карточек, верхняя - последняя.
  * @param {Object} params
- * @param {function(string): void} params.onSwipe - Вызывается с направлением после того,
- *     как карточка улетела.
+ * @param {function} params.onSwipe - Вызывается при принятии свайпа.
+ *     animationFinished сообщает, была ли карточка удалена после вылета.
  * @param {string[]} [params.directions] - Направления, доступные для свайпа жестом.
  *     По умолчанию все.
  * Возвращает действия с карточками и очистку стека при уходе со страницы.
@@ -315,6 +319,7 @@ export function initStack(
     ) {
         const leavingClass = `swipe-stack__card_leaving_${direction}`;
         const current: StackOperation = { card, finish };
+        let resolveAnimation: ((removed: boolean) => void) | undefined;
         operation = current;
 
         function finish(completed: boolean) {
@@ -324,14 +329,14 @@ export function initStack(
             card.removeEventListener('transitioncancel', onTransition);
             window.clearTimeout(timer);
 
-            const shouldSwipe = completed && !returning && ownsCard(card);
-            if (shouldSwipe) card.remove();
+            const shouldRemove = completed && !returning && ownsCard(card);
+            if (shouldRemove) card.remove();
             card.classList.remove(leavingClass);
             stamp?.removeAttribute('data-swipe-threshold');
             clearPreview();
             resetCard(card);
 
-            if (shouldSwipe) onSwipe(card, direction);
+            if (resolveAnimation) resolveAnimation(shouldRemove);
         }
 
         function onTransition(event: TransitionEvent) {
@@ -371,6 +376,12 @@ export function initStack(
         const timer = transition
             ? window.setTimeout(() => finish(true), duration + TRANSITION_GRACE_MS)
             : undefined;
+        if (!returning) {
+            const animationFinished = new Promise<boolean>((resolve) => {
+                resolveAnimation = resolve;
+            });
+            onSwipe(card, direction, animationFinished);
+        }
         if (!transition) finish(true);
     }
 

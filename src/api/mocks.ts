@@ -1214,6 +1214,13 @@ export const MOCK_ROUTES: Record<string, MockRoute> = {
         status: 204,
     },
     'GET /api/v1/matches': matchesPage,
+    'GET /api/v1/matches/{id}/meetup-availability': (url) => {
+        const matchId = matchIdFromUrl(url);
+        const match = MATCH_ITEMS.find((item) => item.match_id === matchId);
+        if (!match) return error(404, 'MATCH_NOT_FOUND', 'Мэтч не найден');
+
+        return { status: 200, body: { can_meetup: match.can_meetup === true } };
+    },
     'GET /api/v1/chats': () => ({ status: 200, body: { items: mockChatCards() } }),
     'GET /api/v1/chats/summary': () => ({ status: 200, body: summarizeMockChats(mockChatCards()) }),
     'GET /api/v1/chats/{chat_id}': (url) => {

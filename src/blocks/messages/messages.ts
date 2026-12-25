@@ -4,6 +4,7 @@ import {
     getChatMessages,
     getChats,
     getCurrentUser,
+    getMeetupAvailability,
     NetworkError,
     sendChatMedia,
     sendChatSeen,
@@ -655,6 +656,7 @@ function initChatSelection(
     async function selectChat(chatId: string | undefined) {
         const version = ++selectionVersion;
         readyChatId = undefined;
+        panel.setCanMeetup(false);
         media.cancel();
         activeChatId = chatId;
         dialogList.select(chatId);
@@ -673,6 +675,9 @@ function initChatSelection(
             const details = await getChatDetails(chatId);
             if (!page.isConnected || version !== selectionVersion) return;
 
+            const meetupAvailability = getMeetupAvailability(details.chat.match_id).catch(
+                () => null,
+            );
             const firstPage = await getChatMessages(chatId);
             if (!page.isConnected || version !== selectionVersion) return;
 
@@ -699,6 +704,10 @@ function initChatSelection(
             for (const attempt of sender.getOutgoing(chatId)) showOutgoingMessage(attempt);
             panel.checkVisibleRead();
             dialogList.markChatSeen(dialogList.getCard(chatId) ?? details.chat);
+
+            const availability = await meetupAvailability;
+            if (!page.isConnected || version !== selectionVersion) return;
+            panel.setCanMeetup(availability?.can_meetup === true);
         } catch (error) {
             if (!page.isConnected || version !== selectionVersion) return;
 

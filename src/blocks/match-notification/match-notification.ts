@@ -1,12 +1,14 @@
+import type { MatchCreatedData } from '../../api/api.types.js';
 import { getElement } from '../../utils/dom.js';
 import matchNotificationHbs from './match-notification.hbs';
 
-const MESSAGE = 'Это взаимно! У вас новый метч!';
+const MATCH_MESSAGE = 'Это взаимно! У вас новый метч!';
+const SUPERLIKE_MESSAGE = 'У вас новый метч благодаря суперлайку!';
 const VISIBLE_CLASS = 'match-notification-overlay_visible';
 const IMMEDIATE_CLASS = 'match-notification-overlay_immediate';
 const READING_TIME = 4000;
 
-let notification: { overlay: HTMLDivElement; status: HTMLElement } | undefined;
+let notification: { overlay: HTMLDivElement; text: HTMLElement; status: HTMLElement } | undefined;
 let visibilityTimer: number | undefined;
 const overlayObserver = new MutationObserver(() => {
     if (notification && !notification.overlay.isConnected) clearMatchNotification();
@@ -18,24 +20,27 @@ export function initMatchNotification() {
 
     const overlay = document.createElement('div');
     overlay.className = 'match-notification-overlay';
-    overlay.innerHTML = matchNotificationHbs({ message: MESSAGE });
+    overlay.innerHTML = matchNotificationHbs({ message: MATCH_MESSAGE });
     document.body.append(overlay);
 
+    const text = getElement(overlay, '.match-notification__text');
     const status = getElement(overlay, '.match-notification-overlay__status');
-    notification = { overlay, status };
+    notification = { overlay, text, status };
     return notification;
 }
 
-export function showMatchNotification(): void {
+export function showMatchNotification(reason?: MatchCreatedData['creation_reason']): void {
     if (document.hidden) return;
-    const { overlay, status } = initMatchNotification();
+    const { overlay, text, status } = initMatchNotification();
     if (visibilityTimer !== undefined) return;
 
+    const message = reason === 'super_like' ? SUPERLIKE_MESSAGE : MATCH_MESSAGE;
+    text.textContent = message;
     overlay.classList.remove(IMMEDIATE_CLASS);
 
     void overlay.offsetWidth;
     overlay.classList.add(VISIBLE_CLASS);
-    status.textContent = MESSAGE;
+    status.textContent = message;
 
     document.addEventListener('visibilitychange', hideInBackground);
     overlayObserver.observe(document.body, { childList: true });

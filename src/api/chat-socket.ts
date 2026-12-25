@@ -3,6 +3,7 @@ import type {
     ChatMessage,
     ChatReadPosition,
     ChatSummary,
+    MatchCreatedData,
     SuperlikesBalance,
 } from './api.types.js';
 
@@ -18,7 +19,7 @@ interface MessageCreatedData {
     message: ChatMessage;
 }
 
-type MatchNotificationHandler = () => void;
+type MatchNotificationHandler = (reason?: MatchCreatedData['creation_reason']) => void;
 type MessageCreatedHandler = (chatId: string, message: ChatMessage, messageId?: string) => void;
 type ChatUpdatedHandler = (card: ChatCard) => void;
 type ChatReadHandler = (position: ChatReadPosition) => void;
@@ -39,7 +40,7 @@ type ChatSocketPacket =
     | { type: 'chat.read.updated'; data?: ChatReadPosition }
     | { type: 'chats.summary.updated'; data?: ChatSummary }
     | { type: 'superlikes.balance.updated'; event_id: string; data?: SuperlikesBalance }
-    | { type: 'match.created'; data?: CommandResultData }
+    | { type: 'match.created'; event_id: string; data?: MatchCreatedData }
     | { type: 'command.result'; request_id: string; data?: CommandResultData }
     | CommandErrorPacket;
 
@@ -290,7 +291,7 @@ export function createAppSocket(
 
                 case 'match.created': {
                     if (matchNotificationHandler) {
-                        matchNotificationHandler();
+                        matchNotificationHandler(packet.data?.creation_reason);
                     }
                     break;
                 }

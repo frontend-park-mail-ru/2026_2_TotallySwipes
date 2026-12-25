@@ -1,4 +1,4 @@
-import type { ChatCard, ChatSummary } from './api.types.js';
+import type { ChatCard, ChatSummary, MatchCreatedData } from './api.types.js';
 import { CHAT_SOCKET_URL } from './chat-socket.js';
 import { checkAccess, mockReadChat, mockSendChatMessage } from './mocks.js';
 
@@ -51,8 +51,11 @@ class MockChatSocket {
         });
     }
 
-    emitMatch() {
-        if (this.readyState === WebSocket.OPEN) this.emit({ type: 'match.created' });
+    emitMatch(reason: MatchCreatedData['creation_reason']) {
+        if (this.readyState !== WebSocket.OPEN) return;
+
+        const data: MatchCreatedData = { match_id: 100, creation_reason: reason };
+        this.emit({ type: 'match.created', event_id: crypto.randomUUID(), data });
     }
 
     private emit(packet: object) {
@@ -113,8 +116,8 @@ class MockChatSocket {
     }
 }
 
-export function emitMockMatch() {
-    activeMockSocket?.emitMatch();
+export function emitMockMatch(reason: MatchCreatedData['creation_reason']) {
+    activeMockSocket?.emitMatch(reason);
 }
 
 export function installMockChatSocket() {

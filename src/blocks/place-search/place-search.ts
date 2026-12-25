@@ -102,6 +102,8 @@ const SEARCH_ALREADY_ACTIVE_MODAL = {
 // Подбора у мэтча нет, а новый создать нельзя: флаг matching.timepad_enabled выключен.
 const FEATURE_DISABLED_TEXT = 'Подбор мест сейчас недоступен';
 
+const pendingResults = new Map<string, Promise<EventsPage>>();
+
 const NO_EVENTS_MODAL = {
     image: '/icons/mascot-error.svg',
     title: 'Не нашли событий',
@@ -273,7 +275,11 @@ export function renderPlaceSearchPage(root: HTMLElement, router: Router, params:
 
             state.userId = user.user_id;
 
-            const events = await createPlaceSearch({ matchId, city: state.city });
+            const searchParams = { matchId, city: state.city };
+            const pendingResult = pendingResults.get(`${user.user_id}:${matchId}`);
+            const events = await (pendingResult
+                ? pendingResult.catch(() => createPlaceSearch(searchParams))
+                : createPlaceSearch(searchParams));
             if (!page.isConnected) {
                 return;
             }
@@ -322,7 +328,7 @@ export function renderPlaceSearchPage(root: HTMLElement, router: Router, params:
     load();
 
     const stack = initStack(stackElement, {
-        onSwipe(card: HTMLElement, direction) {
+        async onSwipe(card, direction, animationFinished) {
             const search = state.search;
             if (!state.userId || !search || direction === 'super') return;
 
@@ -332,19 +338,21 @@ export function renderPlaceSearchPage(root: HTMLElement, router: Router, params:
             state.decisions.push({ id: swiped.id, direction });
             saveDraft(state.userId, search.searchId, state.decisions);
 
+            if (state.decisions.length === search.events.length) {
+                submitResults(animationFinished);
+            }
+
+            if (!(await animationFinished) || !page.isConnected) return;
+
             fillStack(stackElement, state);
             updateLayers(stackElement);
             updateProgress();
-
-            if (state.decisions.length === search.events.length) {
-                submitResults();
-            }
         },
         directions: ['like', 'dislike'],
         trackLikeProgress: true,
     });
 
-    async function submitResults(): Promise<void> {
+    async function submitResults(animationFinished?: Promise<boolean>): Promise<void> {
         const search = state.search;
         const userId = state.userId;
         if (!userId || !search || isSubmitting) return;
@@ -358,19 +366,26 @@ export function renderPlaceSearchPage(root: HTMLElement, router: Router, params:
         updateProgress();
 
         try {
-            const result = await sendPlaceSearchResults({
+            const key = `${userId}:${matchId}`;
+            const request = sendPlaceSearchResults({
                 matchId,
                 searchId: search.searchId,
                 likedEventIds: liked,
+            }).finally(() => {
+                pendingResults.delete(key);
             });
+            pendingResults.set(key, request);
+            const result = await request;
 
             clearDraft(userId, search.searchId);
+            if (animationFinished) await animationFinished;
             if (!page.isConnected) return;
 
             state.search = toPlaceSearchView(result);
             renderState();
         } catch (error) {
             console.error('Не удалось отправить результаты подбора:', error);
+            if (animationFinished) await animationFinished;
             if (!page.isConnected) return;
 
             if (isNetworkError(error)) {
@@ -392,7 +407,7 @@ export function renderPlaceSearchPage(root: HTMLElement, router: Router, params:
                     load();
                     break;
                 default:
-                    showModal({ ...ERROR_MODAL, onClose: submitResults });
+                    showModal({ ...ERROR_MODAL, onClose: () => submitResults() });
             }
         } finally {
             isSubmitting = false;

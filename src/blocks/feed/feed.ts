@@ -241,11 +241,10 @@ export function renderFeedPage(
 
     const stack = initStack(stackElement, {
         previewNextCard: true,
-        onSwipe(card: HTMLElement, direction: SwipeAction) {
+        async onSwipe(card, direction, animationFinished) {
             const swiped = state.profiles.find((profile) => profile.id === Number(card.dataset.id));
             // const swiped = state.profiles[state.index];
             if (!swiped) return;
-            page.classList.remove('feed_expanded');
             // lastSwipe = direction;
             const current: LastSwipe = {
                 direction: direction,
@@ -253,11 +252,8 @@ export function renderFeedPage(
                 isPending: true,
             };
 
-            lastSwipe = current;
-            updateUndo();
-
             sendSwipe(swiped.id, direction)
-                .then((result) => {
+                .then(async (result) => {
                     if (
                         result &&
                         result.superlikes &&
@@ -266,10 +262,10 @@ export function renderFeedPage(
                         superlikesBalance.applySuperlikesBalance(result.superlikes);
                     }
                     current.isPending = false;
-                    if (page.isConnected) updateUndo();
+                    if ((await animationFinished) && page.isConnected) updateUndo();
                 })
-                .catch((error) => {
-                    if (!page.isConnected) return;
+                .catch(async (error) => {
+                    if (!(await animationFinished) || !page.isConnected) return;
 
                     state.profiles.splice(state.index, 0, swiped);
                     const html = cardHtml(state.index, state);
@@ -311,6 +307,10 @@ export function renderFeedPage(
                     }
                 });
 
+            if (!(await animationFinished) || !page.isConnected) return;
+
+            page.classList.remove('feed_expanded');
+            lastSwipe = current;
             state.index++;
             if (state.profiles.length - state.index <= PREFETCH_THRESHOLD) {
                 loadMore();
