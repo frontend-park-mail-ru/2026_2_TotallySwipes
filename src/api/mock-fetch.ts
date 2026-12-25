@@ -66,7 +66,8 @@ async function mockFetch(url: string, options: RequestInit = {}): Promise<Respon
         new URLSearchParams(location.search).get('demo') === 'match'
     ) {
         const swipe = parseBody(options.body) as { action?: string } | null;
-        if (swipe?.action === 'like' || swipe?.action === 'super_like') emitMockMatch(swipe.action);
+        if (swipe?.action === 'like') emitMockMatch('mutial_like');
+        if (swipe?.action === 'super_like') emitMockMatch('super_like');
     }
 
     return jsonResponse(mock.body, mock.status);

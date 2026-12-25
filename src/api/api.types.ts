@@ -490,5 +490,5 @@ export interface PlaceSearchResultParams {
 
 export interface MatchCreatedData {
     match_id: number;
-    creation_reason: 'like' | 'super_like';
+    creation_reason: 'mutial_like' | 'super_like';
 }
