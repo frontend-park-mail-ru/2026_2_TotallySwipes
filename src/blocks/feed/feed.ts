@@ -214,7 +214,10 @@ export function renderFeedPage(
 
     page.innerHTML = feedHbs({
         details: details,
-        actions: ACTIONS.map((action) => roundButtonTemplate(action, 'feed__action')).join(''),
+        actions: ACTIONS.map((action) => ({
+            html: roundButtonTemplate(action, 'feed__action'),
+            isSuperlike: action.type === 'super',
+        })),
         emptyState: emptyStateTemplate(EMPTY_STATE),
         filter: feedFilterTemplate({ label: 'Фильтр' }),
     });
@@ -345,6 +348,7 @@ export function renderFeedPage(
     const actionsElement = getElement(page, '.feed__actions');
     const undoButton = getElement<HTMLButtonElement>(actionsElement, '[data-action="undo"]');
     const superButton = getElement<HTMLButtonElement>(actionsElement, '[data-action="super"]');
+    const superlikesCount = getElement(actionsElement, '.feed__superlikes-count');
     actionsElement.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;
 
@@ -386,6 +390,8 @@ export function renderFeedPage(
         ({ balance }) => {
             if (!page.isConnected) return;
             state.superlikesCount = balance;
+            superlikesCount.textContent = String(balance);
+            superlikesCount.hidden = false;
             if (balance === 0) {
                 superButton.disabled = true;
                 superButton.setAttribute('aria-label', `Суперлайков не осталось`);

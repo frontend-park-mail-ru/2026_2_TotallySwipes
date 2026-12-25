@@ -57,6 +57,25 @@
     z-index: 2;
 }
 
+.feed__superlike {
+    position: relative;
+}
+
+.feed__superlikes-count {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 24px;
+    background: v.$color-accent-mint;
+    color: v.$color-accent-mint-ink;
+    pointer-events: none;
+    rotate: 3deg;
+}
+
+.feed__superlikes-count[hidden] {
+    display: none;
+}
+
 .feed__empty {
     display: none;
     box-sizing: border-box;
