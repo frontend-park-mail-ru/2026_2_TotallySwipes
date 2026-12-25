@@ -1,13 +1,13 @@
 <article class="profile-card {{mix}}" data-id="{{id}}">
     <div class="profile-card__gallery">
         {{#each imgPath}}
-            <img class="profile-card__photo {{#if @first}}profile-card__photo_visible{{/if}}" src="{{this}}" alt="photo" draggable="false">
+            <img class="profile-card__photo{{#if @first}} profile-card__photo_visible{{/if}}" src="{{this}}" alt="photo" draggable="false"{{#unless @first}} aria-hidden="true"{{/unless}}>
         {{/each}}
 
         {{{pager}}}
-        <img class="profile-card__swipe-stamp profile-card__swipe-stamp_type_like" src="/icons/stamp-yes.svg" alt="" draggable="false">
-        <img class="profile-card__swipe-stamp profile-card__swipe-stamp_type_dislike" src="/icons/stamp-no.svg" alt="" draggable="false">
-        <img class="profile-card__swipe-stamp profile-card__swipe-stamp_type_super" src="/icons/stamp-super.svg" alt="" draggable="false">
+        <img class="profile-card__swipe-stamp profile-card__swipe-stamp_type_like" data-swipe-stamp="like" src="/icons/stamp-yes.svg" alt="" draggable="false">
+        <img class="profile-card__swipe-stamp profile-card__swipe-stamp_type_dislike" data-swipe-stamp="dislike" src="/icons/stamp-no.svg" alt="" draggable="false">
+        <img class="profile-card__swipe-stamp profile-card__swipe-stamp_type_super" data-swipe-stamp="super" src="/icons/stamp-super.svg" alt="" draggable="false">
 
         {{#if hasCompatibility}}
             <div class="match-stamp match-stamp_color_{{matchColor}} profile-card__stamp">

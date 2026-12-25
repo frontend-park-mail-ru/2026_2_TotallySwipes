@@ -52,8 +52,7 @@ export function matchesFilterTemplate(): string {
  * @param {Object} params
  * @param {function(MatchesFilter): void} params.onApply - Вызывается по "Показать симпатии"
  *     с условиями поиска и по "Сбросить" с пустым объектом.
- * @returns {{reset: function(): void}} reset - Сбрасывает поиск снаружи, например из заглушки
- *     "Никого не нашли": так же, как кнопка "Сбросить".
+ * @returns Сброс поиска из заглушки и закрытие панели при уходе со страницы.
  */
 export function initMatchesFilter(root: HTMLElement, { onApply }: MatchesFilterParams) {
     const filterElement = getElement(root, '.matches__filter');
@@ -99,7 +98,7 @@ export function initMatchesFilter(root: HTMLElement, { onApply }: MatchesFilterP
     function onDocumentKeydown(event: KeyboardEvent) {
         if (event.key === 'Escape') {
             close();
-            button.focus();
+            button.focus({ preventScroll: true });
         }
     }
 
@@ -111,7 +110,12 @@ export function initMatchesFilter(root: HTMLElement, { onApply }: MatchesFilterP
     }
 
     function close() {
+        if (settleTimer !== null) {
+            clearTimeout(settleTimer);
+            settleTimer = null;
+        }
         resetDrag();
+        if (form.contains(document.activeElement)) button.focus({ preventScroll: true });
         form.hidden = true;
         button.setAttribute('aria-expanded', 'false');
         document.removeEventListener('click', onDocumentClick);
@@ -210,10 +214,7 @@ export function initMatchesFilter(root: HTMLElement, { onApply }: MatchesFilterP
     topElement.addEventListener('pointerup', endDrag);
     topElement.addEventListener('pointercancel', endDrag);
 
-    closeButton.addEventListener('click', () => {
-        close();
-        button.focus();
-    });
+    closeButton.addEventListener('click', close);
 
     form.addEventListener('input', updateValidity);
 
@@ -237,5 +238,5 @@ export function initMatchesFilter(root: HTMLElement, { onApply }: MatchesFilterP
 
     fillSearchFilter(form, {});
 
-    return { reset };
+    return { reset, close };
 }

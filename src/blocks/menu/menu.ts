@@ -1,3 +1,4 @@
+import { animateUnreadIncrease } from '../counter/counter.js';
 import menuHbs from './menu.hbs';
 
 export interface MenuItem {
@@ -25,8 +26,10 @@ export function setMenuItemCounter(menu: HTMLElement, route: string, counter: nu
     const badge = link.querySelector<HTMLElement>('.menu__counter');
     if (!badge) return;
 
+    const previous = Number(badge.textContent);
     badge.textContent = String(counter);
     badge.hidden = counter === 0;
+    if (counter > previous) animateUnreadIncrease(badge);
 }
 
 /**

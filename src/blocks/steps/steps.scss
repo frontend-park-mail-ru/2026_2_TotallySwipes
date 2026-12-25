@@ -78,6 +78,17 @@
     display: block;
 }
 
+.steps__check_entering {
+    animation: steps-check-enter v.$motion-control v.$motion-ease-out;
+}
+
+@keyframes steps-check-enter {
+    from {
+        opacity: 0;
+        transform: scale(0.7);
+    }
+}
+
 .steps__item_state_done .steps__bar,
 .steps__item_state_current .steps__bar {
     background-color: var(--steps-ink);

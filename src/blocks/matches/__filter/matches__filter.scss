@@ -26,6 +26,11 @@
     box-shadow: v.$shadow-popover;
 }
 
+.matches__filter-panel:not([hidden]) {
+    animation: popover-enter v.$motion-panel v.$motion-ease-out;
+    transform-origin: top right;
+}
+
 .matches__filter-panel[hidden] {
     display: none;
 }
@@ -67,6 +72,9 @@
     }
 
     .matches__filter-panel {
+        --popover-offset: 0px;
+        --popover-scale: 1;
+
         position: fixed;
         inset: auto 0 0;
         width: auto;

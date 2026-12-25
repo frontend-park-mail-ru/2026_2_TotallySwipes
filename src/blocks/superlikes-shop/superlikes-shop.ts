@@ -28,7 +28,7 @@ function isSafeUrl(url: string): boolean {
 }
 
 function showError(error: unknown, message: string, show: (text: string) => void = showToast) {
-    console.error(message, error);
+    // console.error(message, error);
     if (isNetworkError(error)) showOfflineToast();
     else show(message);
 }
@@ -78,6 +78,9 @@ export function initSuperlikesShop(root: HTMLElement, superlikesBalance: Superli
     }
 
     function setOpen(isOpen: boolean) {
+        if (!isOpen && popover.contains(document.activeElement)) {
+            toggle.focus({ preventScroll: true });
+        }
         popover.hidden = !isOpen;
         toggle.setAttribute('aria-expanded', String(isOpen));
         if (isOpen) loadPrice();
@@ -186,7 +189,7 @@ export function initSuperlikesShop(root: HTMLElement, superlikesBalance: Superli
             } catch (error) {
                 // Такой покупки нет: ждать нечего.
                 if (error instanceof ApiError && error.status === 404) return forgetPayment();
-                console.error('Не удалось проверить оплату:', error);
+                // console.error('Не удалось проверить оплату:', error);
             }
 
             await sleep(CHECK_INTERVAL_MS);
@@ -201,7 +204,9 @@ export function initSuperlikesShop(root: HTMLElement, superlikesBalance: Superli
         if (event.target instanceof Node && !root.contains(event.target)) setOpen(false);
     };
     const onKeydown = (event: KeyboardEvent) => {
-        if (event.key === 'Escape') setOpen(false);
+        if (event.key !== 'Escape' || popover.hidden) return;
+        if (event.target instanceof Element && event.target.closest('dialog[open]')) return;
+        setOpen(false);
     };
 
     // Вернулись из оплаты кнопкой «Назад»: страница восстановлена как была.
@@ -222,9 +227,9 @@ export function initSuperlikesShop(root: HTMLElement, superlikesBalance: Superli
         count.textContent = String(balance);
         count.hidden = false;
     });
-    superlikesBalance
-        .refreshSuperlikesBalance()
-        .catch((error) => console.error('Не удалось загрузить баланс суперлайков:', error));
+    superlikesBalance.refreshSuperlikesBalance().catch(() => {
+        // console.error('Не удалось загрузить баланс суперлайков:', error);
+    });
 
     checkPayment();
 

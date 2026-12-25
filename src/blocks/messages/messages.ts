@@ -4,6 +4,7 @@ import {
     getChatMessages,
     getChats,
     getCurrentUser,
+    getMeetupAvailability,
     NetworkError,
     sendChatMedia,
     sendChatSeen,
@@ -19,6 +20,7 @@ import type { RouteParams, Router } from '../../router.js';
 import { getElement } from '../../utils/dom.js';
 import { formatAudioDuration, pluralize } from '../../utils/format.js';
 import { chatTemplate, initChatPanel, type MessagePayload } from '../chat/chat.js';
+import { animateUnreadIncrease } from '../counter/counter.js';
 import dialogListHbs from '../dialog-list/dialog-list.hbs';
 import { dialogRowTemplate } from '../dialog-row/dialog-row.js';
 import { createMediaRecording } from './media-recording.js';
@@ -113,12 +115,12 @@ function createMessageSender(
             } else {
                 message = await sendChatMedia(chatId, payload.file, payload.type, messageId);
             }
-        } catch (error) {
+        } catch {
             if (outgoingMessages.get(messageId) !== attempt) return;
 
             attempt.status = 'failed';
             onOutgoingChange(attempt);
-            console.error('Не удалось отправить сообщение:', error);
+            // console.error('Не удалось отправить сообщение:', error);
             return;
         }
 
@@ -242,11 +244,11 @@ function createChatHistory(
             history.olderCursor =
                 has_more && next_cursor !== null && next_cursor < cursor ? next_cursor : null;
             panel.prependMessages(items, history.olderCursor !== null);
-        } catch (error) {
+        } catch {
             if (!isCurrent(history)) return;
 
             panel.updateHistoryButton('retry');
-            console.warn('Не удалось загрузить историю диалога:', error);
+            // console.warn('Не удалось загрузить историю диалога:', error);
         } finally {
             history.loadingOlder = false;
         }
@@ -276,7 +278,7 @@ function createChatHistory(
         } catch (error) {
             if (!isCurrent(history) || history.pending !== pending) return;
 
-            console.warn('Не удалось догрузить сообщения после переподключения:', error);
+            // console.warn('Не удалось догрузить сообщения после переподключения:', error);
             if (
                 error instanceof NetworkError ||
                 (error instanceof ApiError && error.status >= 500)
@@ -339,8 +341,8 @@ function createChatReadState(
 
             applyReadPosition(position);
             confirmed = position.last_read_seq >= seq;
-        } catch (error) {
-            if (page.isConnected) console.warn('Не удалось подтвердить прочтение:', error);
+        } catch {
+            // if (page.isConnected) console.warn('Не удалось подтвердить прочтение:', error);
         } finally {
             const nextSeq = pendingReads.get(chatId) ?? seq;
             pendingReads.delete(chatId);
@@ -376,6 +378,7 @@ function initDialogList(page: HTMLElement, cards: ChatCard[], userId: number) {
 
     function renderChatCard(card: ChatCard) {
         const chatId = card.chat_id;
+        const previousUnread = cardsById.get(chatId)?.unread_count;
         const row = rowsById.get(chatId);
         const listItem = row ? row.parentElement : document.createElement('li');
         if (!listItem) return;
@@ -404,6 +407,9 @@ function initDialogList(page: HTMLElement, cards: ChatCard[], userId: number) {
             dialogList.insertBefore(listItem, followingItem);
         }
         if (wasFocused) nextRow.focus({ preventScroll: true });
+        if (previousUnread !== undefined && card.unread_count > previousUnread) {
+            animateUnreadIncrease(getElement(nextRow, '.dialog-row__badge'));
+        }
     }
 
     function applyChatCard(card: ChatCard) {
@@ -426,9 +432,9 @@ function initDialogList(page: HTMLElement, cards: ChatCard[], userId: number) {
 
             const currentCard = cardsById.get(chatId);
             if (currentCard?.is_new) renderChatCard({ ...currentCard, is_new: false });
-        } catch (error) {
+        } catch {
             seenRequests.delete(chatId);
-            if (page.isConnected) console.warn('Не удалось отметить диалог открытым:', error);
+            // if (page.isConnected) console.warn('Не удалось отметить диалог открытым:', error);
         }
     }
 
@@ -497,6 +503,7 @@ function initChatSelection(
     const sendLabel = getElement(sendButton, '.chat-composer__send-label');
     let recordingTimer: number | undefined;
     let lastRecordButton = voiceButton;
+    let hadText = false;
     const media = createMediaRecording(
         updateComposerButtons,
         () => page.isConnected && !listeners.signal.aborted,
@@ -529,6 +536,13 @@ function initChatSelection(
         const hadRecording = chatComposer.classList.contains('chat-composer_recording');
         const recordingDisabled =
             !readyChatId || chatTextInput.disabled || media.isRequestingPermission();
+
+        if (!readyChatId || hasRecording) {
+            delete chatComposer.dataset.actionMotion;
+        } else if (hasText !== hadText) {
+            chatComposer.dataset.actionMotion = hasText ? 'send' : 'record';
+        }
+        hadText = hasText;
 
         chatComposer.classList.toggle('chat-composer_recording', hasRecording);
         recordingPreview.hidden = !previewStream;
@@ -642,6 +656,7 @@ function initChatSelection(
     async function selectChat(chatId: string | undefined) {
         const version = ++selectionVersion;
         readyChatId = undefined;
+        panel.setCanMeetup(false);
         media.cancel();
         activeChatId = chatId;
         dialogList.select(chatId);
@@ -660,6 +675,9 @@ function initChatSelection(
             const details = await getChatDetails(chatId);
             if (!page.isConnected || version !== selectionVersion) return;
 
+            const meetupAvailability = getMeetupAvailability(details.chat.match_id).catch(
+                () => null,
+            );
             const firstPage = await getChatMessages(chatId);
             if (!page.isConnected || version !== selectionVersion) return;
 
@@ -686,12 +704,16 @@ function initChatSelection(
             for (const attempt of sender.getOutgoing(chatId)) showOutgoingMessage(attempt);
             panel.checkVisibleRead();
             dialogList.markChatSeen(dialogList.getCard(chatId) ?? details.chat);
+
+            const availability = await meetupAvailability;
+            if (!page.isConnected || version !== selectionVersion) return;
+            panel.setCanMeetup(availability?.can_meetup === true);
         } catch (error) {
             if (!page.isConnected || version !== selectionVersion) return;
 
             history.select(undefined);
             const notFound = error instanceof ApiError && error.status === 404;
-            if (!notFound) console.error('Не удалось загрузить диалог:', error);
+            // if (!notFound) console.error('Не удалось загрузить диалог:', error);
             panel.updateChat({
                 preview: notFound ? undefined : preview,
                 notice: notFound ? 'Диалог не найден' : 'Не удалось загрузить диалог',
@@ -809,10 +831,10 @@ export function renderMessagesPage(
             renderPage({ dialogList: dialogListHbs({ rows }), chat: chatTemplate() });
             selection = initChatSelection(page, cards, user.user_id, chatSocket);
             if (selectedChatId) selection.selectChat(selectedChatId);
-        } catch (error) {
+        } catch {
             if (disposed || !page.isConnected || version !== dialogsRequestVersion) return;
 
-            console.error('Не удалось загрузить диалоги:', error);
+            // console.error('Не удалось загрузить диалоги:', error);
             if (!selection) renderPage({ notice: 'Не удалось загрузить диалоги' });
         }
     }

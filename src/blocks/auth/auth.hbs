@@ -5,7 +5,7 @@
             <span class="auth__heart"></span>
         </div>
         <div class="auth__pitch">
-            <h1 class="auth__headline">Знакомства, где видно, что вы совпадаете.</h1>
+            <h1 class="auth__headline">Знакомства, где видно, что вы совпадаете</h1>
             <p class="auth__lead">Пройдите короткий тест, и рядом с каждой анкетой появится процент совместимости. Нравится — свайп вправо.</p>
         </div>
         <div class="auth__art">
@@ -17,9 +17,9 @@
     </section>
     <section class="auth__panel">
         <div class="auth__card">
-            <nav class="auth__tabs">
-                <a class="auth__tab {{#if isLogin}}auth__tab_active{{/if}}" href="/login" data-link>Вход</a>
-                <a class="auth__tab {{#if isRegister}}auth__tab_active{{/if}}" href="/register" data-link>Регистрация</a>
+            <nav class="auth__tabs{{#if tabChanged}} auth__tabs_switching{{/if}}" data-active="{{activeTab}}">
+                <a class="auth__tab{{#if isLogin}} auth__tab_active{{/if}}" href="/login" data-link>Вход</a>
+                <a class="auth__tab{{#if isRegister}} auth__tab_active{{/if}}" href="/register" data-link>Регистрация</a>
             </nav>
             {{{form}}}
         </div>

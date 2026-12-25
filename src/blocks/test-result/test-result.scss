@@ -229,3 +229,28 @@
         @include v.text-style('caption-13-regular');
     }
 }
+.test-result__traits .trait-scale:nth-child(2) {
+    --trait-scale-delay: 55ms;
+}
+
+.test-result__traits .trait-scale:nth-child(3) {
+    --trait-scale-delay: 110ms;
+}
+
+.test-result__traits .trait-scale:nth-child(4) {
+    --trait-scale-delay: 165ms;
+}
+
+.test-result__traits .trait-scale:nth-child(5) {
+    --trait-scale-delay: 220ms;
+}
+
+.test-result__traits .trait-scale__bar {
+    animation: test-result-trait-fill 650ms v.$motion-ease-out var(--trait-scale-delay, 0ms) both;
+}
+
+@keyframes test-result-trait-fill {
+    from {
+        width: 0;
+    }
+}

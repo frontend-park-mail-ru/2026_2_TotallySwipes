@@ -148,8 +148,8 @@ export function initProfileLocation(root: HTMLElement, { onSaved }: ProfileLocat
         .then(({ location }) => {
             saved = location;
         })
-        .catch((error) => {
-            console.error('Не удалось загрузить местоположение:', error);
+        .catch(() => {
+            // console.error('Не удалось загрузить местоположение:', error);
             showError(LOAD_ERROR);
         })
         .finally(() => {
@@ -196,10 +196,10 @@ export function initProfileLocation(root: HTMLElement, { onSaved }: ProfileLocat
                 markerIcon: MARKER_ICON,
             });
             if (point) map.setPoint(point);
-        } catch (error) {
+        } catch {
             if (!root.isConnected || mapElement.hidden) return;
 
-            console.error('Не удалось показать карту:', error);
+            // console.error('Не удалось показать карту:', error);
             mapElement.textContent = 'Карта недоступна';
         } finally {
             isMapLoading = false;
@@ -323,7 +323,7 @@ export function initProfileLocation(root: HTMLElement, { onSaved }: ProfileLocat
 
             pending = { preview, coordinates };
         } catch (error) {
-            console.error('Не удалось определить местоположение:', error);
+            // console.error('Не удалось определить местоположение:', error);
             if (!root.isConnected) return;
 
             showError(errorMessage(error, PREVIEW_ERROR));
@@ -354,7 +354,7 @@ export function initProfileLocation(root: HTMLElement, { onSaved }: ProfileLocat
             restoreMarker();
             onSaved?.();
         } catch (error) {
-            console.error('Не удалось сохранить местоположение:', error);
+            // console.error('Не удалось сохранить местоположение:', error);
             if (!root.isConnected) return;
 
             showError(errorMessage(error, SAVE_ERROR));

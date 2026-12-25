@@ -21,6 +21,29 @@
     background-color: v.$color-backdrop;
 }
 
+.modal[open],
+.profile-report[open] {
+    animation: modal-enter 200ms v.$motion-ease-out;
+}
+
+.modal[open]::backdrop,
+.profile-report[open]::backdrop {
+    animation: modal-backdrop-enter v.$motion-control ease-out;
+}
+
+@keyframes modal-enter {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+    }
+}
+
+@keyframes modal-backdrop-enter {
+    from {
+        opacity: 0;
+    }
+}
+
 .modal__image {
     display: block;
     align-self: flex-start;

@@ -19,7 +19,16 @@
     </div>
 
     <div class="feed__actions">
-        {{{actions}}}
+        {{#each actions}}
+            {{#if isSuperlike}}
+                <div class="feed__superlike">
+                    {{{html}}}
+                    <span class="counter feed__superlikes-count" aria-hidden="true" hidden></span>
+                </div>
+            {{else}}
+                {{{html}}}
+            {{/if}}
+        {{/each}}
     </div>
 </div>
 

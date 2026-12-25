@@ -76,7 +76,7 @@ function datingGoalHint(key: DatingGoal | null): string {
  * @param {HTMLElement} root - Элемент, внутри которого отрисован feedFilterTemplate.
  * @param {Object} params
  * @param {function(SearchFilter): void} params.onApply - Вызывается после сохранения фильтра.
- * @returns {{open: function(): void}} open - Открывает панель снаружи, например из заглушки.
+ * @returns Открытие панели из заглушки и закрытие при уходе со страницы.
  */
 export function initFeedFilter(root: HTMLElement, { onApply }: FeedFilterParams) {
     const filterElement = getElement(root, '.feed__filter');
@@ -127,7 +127,7 @@ export function initFeedFilter(root: HTMLElement, { onApply }: FeedFilterParams)
     function onDocumentKeydown(event: KeyboardEvent) {
         if (event.key === 'Escape' && !isInsideModal(event)) {
             close();
-            button.focus();
+            button.focus({ preventScroll: true });
         }
     }
 
@@ -140,6 +140,7 @@ export function initFeedFilter(root: HTMLElement, { onApply }: FeedFilterParams)
     }
 
     function close() {
+        if (form.contains(document.activeElement)) button.focus({ preventScroll: true });
         form.hidden = true;
         button.setAttribute('aria-expanded', 'false');
         document.removeEventListener('click', onDocumentClick);
@@ -170,7 +171,7 @@ export function initFeedFilter(root: HTMLElement, { onApply }: FeedFilterParams)
         try {
             current = await setSearchFilter(filter);
         } catch (error) {
-            console.error('Не удалось сохранить фильтр:', error);
+            // console.error('Не удалось сохранить фильтр:', error);
             if (!root.isConnected) return;
 
             if (isNetworkError(error)) {
@@ -204,9 +205,9 @@ export function initFeedFilter(root: HTMLElement, { onApply }: FeedFilterParams)
             hint.textContent = `· ${goal}`;
             hint.hidden = goal === '';
         })
-        .catch((error) => {
-            console.error('Не удалось загрузить фильтр:', error);
+        .catch(() => {
+            // console.error('Не удалось загрузить фильтр:', error);
         });
 
-    return { open };
+    return { open, close };
 }

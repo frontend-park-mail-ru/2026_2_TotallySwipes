@@ -167,7 +167,7 @@ export function renderTestResultPage(root: HTMLElement, router: Router): void {
 
             page.innerHTML = testResultHbs(result ? toResultView(result) : { empty: true });
         } catch (error) {
-            console.error('Не удалось загрузить пользователя:', error);
+            // console.error('Не удалось загрузить пользователя:', error);
             if (!page.isConnected) return;
 
             if (isNetworkError(error)) {

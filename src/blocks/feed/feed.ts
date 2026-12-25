@@ -214,7 +214,10 @@ export function renderFeedPage(
 
     page.innerHTML = feedHbs({
         details: details,
-        actions: ACTIONS.map((action) => roundButtonTemplate(action, 'feed__action')).join(''),
+        actions: ACTIONS.map((action) => ({
+            html: roundButtonTemplate(action, 'feed__action'),
+            isSuperlike: action.type === 'super',
+        })),
         emptyState: emptyStateTemplate(EMPTY_STATE),
         filter: feedFilterTemplate({ label: 'Фильтр' }),
     });
@@ -240,11 +243,11 @@ export function renderFeedPage(
     });
 
     const stack = initStack(stackElement, {
-        onSwipe(card: HTMLElement, direction: SwipeAction) {
+        previewNextCard: true,
+        async onSwipe(card, direction, animationFinished) {
             const swiped = state.profiles.find((profile) => profile.id === Number(card.dataset.id));
             // const swiped = state.profiles[state.index];
             if (!swiped) return;
-            page.classList.remove('feed_expanded');
             // lastSwipe = direction;
             const current: LastSwipe = {
                 direction: direction,
@@ -252,11 +255,8 @@ export function renderFeedPage(
                 isPending: true,
             };
 
-            lastSwipe = current;
-            updateUndo();
-
             sendSwipe(swiped.id, direction)
-                .then((result) => {
+                .then(async (result) => {
                     if (
                         result &&
                         result.superlikes &&
@@ -265,10 +265,10 @@ export function renderFeedPage(
                         superlikesBalance.applySuperlikesBalance(result.superlikes);
                     }
                     current.isPending = false;
-                    if (page.isConnected) updateUndo();
+                    if ((await animationFinished) && page.isConnected) updateUndo();
                 })
-                .catch((error) => {
-                    if (!page.isConnected) return;
+                .catch(async (error) => {
+                    if (!(await animationFinished) || !page.isConnected) return;
 
                     state.profiles.splice(state.index, 0, swiped);
                     const html = cardHtml(state.index, state);
@@ -292,17 +292,15 @@ export function renderFeedPage(
                         if (error.superlikes) {
                             superlikesBalance.applySuperlikesBalance(error.superlikes);
                         } else {
-                            superlikesBalance
-                                .refreshSuperlikesBalance()
-                                .catch((error) =>
-                                    console.error('Не удалось обновить баланс суперлайков:', error),
-                                );
+                            superlikesBalance.refreshSuperlikesBalance().catch(() => {
+                                // console.error('Не удалось обновить баланс суперлайков:', error);
+                            });
                         }
                         showToast('Суперлайков не осталось');
                         return;
                     }
 
-                    console.error('Не удалось отправить свайп:', error);
+                    // console.error('Не удалось отправить свайп:', error);
                     if (isNetworkError(error)) {
                         showOfflineToast();
                     } else {
@@ -310,6 +308,10 @@ export function renderFeedPage(
                     }
                 });
 
+            if (!(await animationFinished) || !page.isConnected) return;
+
+            page.classList.remove('feed_expanded');
+            lastSwipe = current;
             state.index++;
             if (state.profiles.length - state.index <= PREFETCH_THRESHOLD) {
                 loadMore();
@@ -344,6 +346,7 @@ export function renderFeedPage(
     const actionsElement = getElement(page, '.feed__actions');
     const undoButton = getElement<HTMLButtonElement>(actionsElement, '[data-action="undo"]');
     const superButton = getElement<HTMLButtonElement>(actionsElement, '[data-action="super"]');
+    const superlikesCount = getElement(actionsElement, '.feed__superlikes-count');
     actionsElement.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;
 
@@ -385,6 +388,8 @@ export function renderFeedPage(
         ({ balance }) => {
             if (!page.isConnected) return;
             state.superlikesCount = balance;
+            superlikesCount.textContent = String(balance);
+            superlikesCount.hidden = false;
             if (balance === 0) {
                 superButton.disabled = true;
                 superButton.setAttribute('aria-label', `Суперлайков не осталось`);
@@ -394,9 +399,9 @@ export function renderFeedPage(
             }
         },
     );
-    superlikesBalance
-        .loadSuperlikesBalance()
-        .catch((error) => console.error('Не удалось загрузить баланс суперлайков:', error));
+    superlikesBalance.loadSuperlikesBalance().catch(() => {
+        // console.error('Не удалось загрузить баланс суперлайков:', error);
+    });
 
     /**
      * Догружает следующую страницу ленты, если она есть и загрузка ещё не идёт.
@@ -423,14 +428,11 @@ export function renderFeedPage(
 
                 fillStack(stackElement, state);
                 updateLayers(stackElement);
-                if (wasExhausted) {
-                    const detailsElement = getElement(page, '.feed__details');
-                    detailsElement.innerHTML = detailsHtml(state);
-                }
+                if (wasExhausted) detailsElement.innerHTML = detailsHtml(state);
                 updateEmpty();
             })
             .catch((error) => {
-                console.error('Не удалось загрузить ленту:', error);
+                // console.error('Не удалось загрузить ленту:', error);
                 if (!page.isConnected || profiles !== state.profiles) return;
 
                 if (error instanceof ApiError && error.code === 'LOCATION_REQUIRED') {
@@ -501,10 +503,14 @@ export function renderFeedPage(
         if (!(card instanceof HTMLElement)) return;
 
         updateEmpty();
-        stack.unswipe(card, direction);
         updateLayers(stackElement);
+        stack.unswipe(card, direction);
         detailsElement.innerHTML = detailsHtml(state);
     }
 
-    return unsubscribeFromSuperlikes;
+    return () => {
+        feedFilter.close();
+        stack.dispose();
+        unsubscribeFromSuperlikes();
+    };
 }

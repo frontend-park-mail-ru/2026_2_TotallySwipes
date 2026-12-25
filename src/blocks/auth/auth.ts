@@ -51,12 +51,21 @@ interface AuthShellProps {
  * @param props - Свойства общей оболочки страниц входа и регистрации для рендеринга.
  */
 function renderAuthShell(root: HTMLElement, props: AuthShellProps): void {
+    const previousTabs = root.querySelector<HTMLElement>('.auth__tabs');
+    const previousTab = previousTabs?.dataset.active;
+    const tabChanged = Boolean(previousTab && previousTab !== props.activeTab);
+    const tabHadFocus = previousTabs?.contains(document.activeElement);
+
     root.innerHTML = authHbs({
         pills: PILLS.map(pillTemplate).join(''),
         form: props.form,
         isLogin: props.activeTab === 'login',
         isRegister: props.activeTab === 'register',
+        activeTab: props.activeTab,
+        tabChanged,
     });
+
+    if (tabHadFocus) getElement(root, '.auth__tab_active').focus({ preventScroll: true });
 }
 
 /**

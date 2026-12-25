@@ -25,7 +25,10 @@
     @include v.text-style('body-16-regular');
     color: v.$color-text-primary;
     outline: none;
-    transition: border-color 0.15s;
+    transition:
+        border-color v.$motion-control,
+        box-shadow v.$motion-control,
+        background-color v.$motion-control;
 }
 
 .form-field__control_suffix .form-field__input {
@@ -99,10 +102,27 @@
     background: none;
     color: v.$color-text-secondary;
     cursor: pointer;
+    transition:
+        color v.$motion-control,
+        scale v.$motion-fast v.$motion-ease-out;
 }
 
 .form-field__toggle:hover {
     color: v.$color-text-primary;
+}
+
+.form-field__toggle:active:enabled {
+    scale: 0.97;
+}
+
+.form-field__error:not([hidden]) {
+    animation: form-field-error-in v.$motion-fast ease-out;
+}
+
+@keyframes form-field-error-in {
+    from {
+        opacity: 0;
+    }
 }
 
 .form-field__input_select {

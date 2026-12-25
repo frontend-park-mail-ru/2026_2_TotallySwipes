@@ -1,4 +1,4 @@
-import type { ChatCard, ChatSummary } from './api.types.js';
+import type { ChatCard, ChatSummary, MatchCreatedData } from './api.types.js';
 import { CHAT_SOCKET_URL } from './chat-socket.js';
 import { checkAccess, mockReadChat, mockSendChatMessage } from './mocks.js';
 
@@ -13,6 +13,8 @@ type ChatCommand =
           request_id: string;
           data: { chat_id: string; last_read_seq: number };
       };
+
+let activeMockSocket: MockChatSocket | undefined;
 
 class MockChatSocket {
     readyState: number = WebSocket.CONNECTING;
@@ -42,10 +44,18 @@ class MockChatSocket {
         if (this.readyState >= WebSocket.CLOSING) return;
 
         this.readyState = WebSocket.CLOSING;
+        if (activeMockSocket === this) activeMockSocket = undefined;
         queueMicrotask(() => {
             this.readyState = WebSocket.CLOSED;
             this.onclose?.(new CloseEvent('close', { code: 1000, wasClean: true }));
         });
+    }
+
+    emitMatch(reason: MatchCreatedData['creation_reason']) {
+        if (this.readyState !== WebSocket.OPEN) return;
+
+        const data: MatchCreatedData = { match_id: 100, creation_reason: reason };
+        this.emit({ type: 'match.created', event_id: crypto.randomUUID(), data });
     }
 
     private emit(packet: object) {
@@ -106,11 +116,16 @@ class MockChatSocket {
     }
 }
 
+export function emitMockMatch(reason: MatchCreatedData['creation_reason']) {
+    activeMockSocket?.emitMatch(reason);
+}
+
 export function installMockChatSocket() {
     window.WebSocket = new Proxy(window.WebSocket, {
         construct(target, args, newTarget) {
             if (String(args[0]) === CHAT_SOCKET_URL && args[1] === undefined) {
-                return new MockChatSocket();
+                activeMockSocket = new MockChatSocket();
+                return activeMockSocket;
             }
 
             return Reflect.construct(target, args, newTarget);

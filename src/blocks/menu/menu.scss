@@ -24,7 +24,9 @@
     @include v.text-style('body-16-semibold');
     color: v.$color-text-secondary;
     text-decoration: none;
-    transition: background-color 0.15s;
+    transition:
+        background-color v.$motion-control,
+        color v.$motion-control;
 }
 
 .menu__link:hover {
@@ -97,6 +99,9 @@
         width: min(100%, 48px);
         height: 32px;
         border-radius: 12px;
+        transition:
+            background-color v.$motion-control,
+            color v.$motion-control;
     }
 
     .menu__link_active .menu__icon {

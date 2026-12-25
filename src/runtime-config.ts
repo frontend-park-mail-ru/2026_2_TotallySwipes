@@ -88,8 +88,8 @@ function notify() {
     listeners.forEach((listener) => {
         try {
             listener();
-        } catch (error) {
-            console.warn('Ошибка подписчика на настройки OnlineConf:', error);
+        } catch {
+            // console.warn('Ошибка подписчика на настройки OnlineConf:', error);
         }
     });
 }
@@ -110,14 +110,14 @@ async function load(requestSession: number): Promise<void> {
             return;
         }
         if (!isClientConfig(next)) {
-            console.warn('OnlineConf прислал ответ неожиданной формы, оставлен прежний снимок');
+            // console.warn('OnlineConf прислал ответ неожиданной формы, оставлен прежний снимок');
             return;
         }
         if (JSON.stringify(next) === JSON.stringify(snapshot)) {
             return;
         }
-    } catch (error) {
-        console.warn('Не удалось обновить настройки OnlineConf, оставлен прежний снимок:', error);
+    } catch {
+        // console.warn('Не удалось обновить настройки OnlineConf, оставлен прежний снимок:', error);
         return;
     }
 

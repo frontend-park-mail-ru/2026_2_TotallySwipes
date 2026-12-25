@@ -4,6 +4,21 @@
     margin-top: 24px;
 }
 
+.register-form__step[data-direction] {
+    animation: register-step-enter 200ms v.$motion-ease-out;
+}
+
+.register-form__step[data-direction='back'] {
+    --register-step-offset: -8px;
+}
+
+@keyframes register-step-enter {
+    from {
+        opacity: 0;
+        transform: translateX(var(--register-step-offset, 8px));
+    }
+}
+
 .register-form__title {
     margin: 16px 0 0;
     @include v.text-style('heading-30-extrabold');

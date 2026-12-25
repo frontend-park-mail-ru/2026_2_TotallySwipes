@@ -207,6 +207,7 @@ export function registerFormTemplate() {
 export function initRegisterForm(root: HTMLElement, props: RegisterFormProps = {}) {
     const data: RegisterData = {};
     let isSubmitting = false;
+    let currentStep: number | null = null;
 
     /**
      * Блокирует или разблокирует кнопки действий формы.
@@ -254,6 +255,13 @@ export function initRegisterForm(root: HTMLElement, props: RegisterFormProps = {
     function showStep(index: number) {
         const step = STEPS[index];
         const isLast = index === STEPS.length - 1;
+        const previous = currentStep;
+        currentStep = index;
+        const shouldRestoreFocus =
+            previous !== null &&
+            (document.activeElement === document.body || root.contains(document.activeElement));
+        const direction =
+            previous === null || previous === index ? '' : index < previous ? 'back' : 'forward';
 
         root.innerHTML = registerFormHbs({
             progress: stepsTemplate({
@@ -261,10 +269,12 @@ export function initRegisterForm(root: HTMLElement, props: RegisterFormProps = {
                     number: stepIndex + 1,
                     color: 'primary',
                     state: stepIndex < index ? 'done' : stepIndex === index ? 'current' : 'todo',
+                    checkEntering: previous === stepIndex && stepIndex < index,
                 })),
                 isInteractive: false,
                 mix: 'register-form__steps',
             }),
+            direction,
             title: step.title,
             subtitle: step.subtitle,
             body: step.template?.(data) ?? '',
@@ -276,6 +286,9 @@ export function initRegisterForm(root: HTMLElement, props: RegisterFormProps = {
 
         const form = getElement<HTMLFormElement>(root, '.register-form__form');
         step.init?.(form, data);
+        if (shouldRestoreFocus) {
+            getElement(root, '.register-form__title').focus({ preventScroll: true });
+        }
 
         form.addEventListener('submit', async (event) => {
             event.preventDefault();
@@ -331,7 +344,7 @@ export function initRegisterForm(root: HTMLElement, props: RegisterFormProps = {
         try {
             [profile, filter] = await Promise.all([getProfile(), getSearchFilter()]);
         } catch (error) {
-            console.error('Не удалось загрузить анкету:', error);
+            // console.error('Не удалось загрузить анкету:', error);
 
             if (!root.isConnected) return;
 

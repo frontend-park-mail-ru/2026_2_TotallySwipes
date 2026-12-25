@@ -1,4 +1,4 @@
-const CACHE_NAME = 'v2';
+const CACHE_NAME = 'v3';
 const STATIC_PATHS = ['/assets/', '/icons/', '/fonts/', '/stickers/', '/badges/', '/img/'];
 
 const FONT_URL = '/fonts/Onest-VariableFont_wght.ttf';

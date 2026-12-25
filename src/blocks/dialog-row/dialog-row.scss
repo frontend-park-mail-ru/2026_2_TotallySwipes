@@ -10,10 +10,23 @@
     border-radius: 14px;
     color: inherit;
     text-decoration: none;
+    transition:
+        background-color v.$motion-control,
+        color v.$motion-control;
+}
+
+@media (hover: hover) {
+    .dialog-row:hover {
+        background-color: v.$color-bg-subtle;
+    }
+
+    .dialog-row_active:hover {
+        background-color: v.$color-bg-page;
+    }
 }
 
 .dialog-row_active {
-    background: v.$color-bg-page;
+    background-color: v.$color-bg-page;
 }
 
 .dialog-row__avatar {
@@ -62,6 +75,7 @@
 .dialog-row__preview {
     @include v.text-style('caption-13-regular');
     color: v.$color-text-secondary;
+    transition: color v.$motion-control;
 }
 
 .dialog-row__time {

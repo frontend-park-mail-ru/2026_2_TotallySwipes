@@ -64,7 +64,7 @@ export function getPhotoLimit(): number {
     return resolvePhotoLimit(getConfigValue('profile.max_photos'));
 }
 
-export function bindPhotoLimit(root: HTMLElement, onChange: () => void): void {
+export function bindPhotoLimit(root: HTMLElement, onChange: () => void) {
     let limit = getPhotoLimit();
     const unsubscribe = subscribeToRuntimeConfig(() => {
         if (!root.isConnected) {
@@ -78,15 +78,17 @@ export function bindPhotoLimit(root: HTMLElement, onChange: () => void): void {
             onChange();
         }
     });
+
+    return unsubscribe;
 }
 
 /**
  * Держит accept у полей выбора фото в соответствии с текущими правилами.
- * Когда поля пропадают со страницы, подписка снимается при следующем изменении настроек.
  *
  * @param inputs - Поля выбора файла.
+ * @returns Отписка при уходе со страницы.
  */
-export function bindPhotoAccept(inputs: HTMLInputElement[]): void {
+export function bindPhotoAccept(inputs: HTMLInputElement[]) {
     const update = () => {
         const accept = getPhotoAccept();
         inputs.forEach((input) => {
@@ -103,4 +105,6 @@ export function bindPhotoAccept(inputs: HTMLInputElement[]): void {
             unsubscribe();
         }
     });
+
+    return unsubscribe;
 }

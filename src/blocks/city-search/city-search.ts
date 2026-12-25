@@ -106,8 +106,8 @@ export function initCitySearch(root: HTMLElement, { onSelect }: CitySearchOption
             if (id !== searchId || !root.isConnected) return;
 
             showCities(response.cities);
-        } catch (error) {
-            console.error('Не удалось найти города:', error);
+        } catch {
+            // console.error('Не удалось найти города:', error);
             if (id !== searchId || !root.isConnected) return;
 
             showMessage(SEARCH_ERROR, true);

@@ -131,6 +131,17 @@
     border-radius: 50%;
     background: var(--voice-color);
     cursor: pointer;
+    transition:
+        background-color v.$motion-control,
+        scale v.$motion-fast v.$motion-ease-out;
+}
+
+.chat-message__play_playing {
+    background-color: color-mix(in srgb, var(--voice-color) 85%, v.$color-primary-hover);
+}
+
+.chat-message__play_playing {
+    scale: 0.96;
 }
 
 .chat-message__play::before {

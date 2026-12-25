@@ -45,23 +45,21 @@ export interface ProfilePhotosOptions {
  *
  * @param root - Карточка из {@link profilePhotosTemplate}.
  * @param options - Параметры блока.
+ * @returns Очистка при уходе со страницы.
  */
-export function initProfilePhotos(
-    root: HTMLElement,
-    { photos, onSettled }: ProfilePhotosOptions,
-): void {
+export function initProfilePhotos(root: HTMLElement, { photos, onSettled }: ProfilePhotosOptions) {
     const queue = new PhotoQueue(photos);
     const gallery = getElement(root, '.profile-photos__gallery');
     const count = getElement(root, '.profile-photos__count');
     const fileInput = getElement<HTMLInputElement>(root, '.profile-photos__file');
     const replaceInput = getElement<HTMLInputElement>(root, '.profile-photos__replace-file');
-    bindPhotoAccept([fileInput, replaceInput]);
+    const stopUpdatingAccept = bindPhotoAccept([fileInput, replaceInput]);
 
     // Выбранное фото запоминается по id, чтобы оно не потерялось при перестановке.
     // Индекс нужен, когда выбранное фото исчезло -- выбирается соседнее.
     let selectedId: number | null = null;
     let selectedIndex = 0;
-    bindPhotoLimit(root, render);
+    const stopUpdatingLimit = bindPhotoLimit(root, render);
 
     queue.subscribe({
         onChange() {
@@ -203,4 +201,9 @@ export function initProfilePhotos(
         });
         count.textContent = `${list.length} из ${limit}`;
     }
+
+    return () => {
+        stopUpdatingAccept();
+        stopUpdatingLimit();
+    };
 }

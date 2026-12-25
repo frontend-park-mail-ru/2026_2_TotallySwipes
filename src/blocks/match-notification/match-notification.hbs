@@ -1,4 +1,7 @@
-<div class="match-notification">
-    <img class="match-notification__icon" src="/icons/match-notification-heart.svg" alt="">
-    <p class="match-notification__text">Это взаимно! У вас новый метч!</p>
+<div class="match-notification" aria-hidden="true">
+    <span class="match-notification__icon">
+        <span class="match-notification__heart"></span>
+    </span>
+    <p class="match-notification__text">{{message}}</p>
 </div>
+<div class="match-notification-overlay__status" role="status"></div>

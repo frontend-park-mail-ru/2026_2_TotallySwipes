@@ -1,7 +1,8 @@
 @use '../../variables' as v;
 
 .chat-composer {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(2, 48px);
     align-items: center;
     gap: 8px;
     padding: 12px 24px;
@@ -10,8 +11,21 @@
 }
 
 .chat-composer_recording {
-    display: grid;
     grid-template-columns: minmax(116px, 156px) minmax(max-content, 1fr) minmax(120px, 160px);
+}
+
+.chat-composer__record {
+    grid-column: 2;
+}
+
+.chat-composer__record_video,
+.chat-composer:not(.chat-composer_recording) .chat-composer__send {
+    grid-column: 3;
+}
+
+.chat-composer:not(.chat-composer_recording) .chat-composer__record,
+.chat-composer:not(.chat-composer_recording) .chat-composer__send {
+    grid-row: 1;
 }
 
 .chat-composer__preview {
@@ -25,7 +39,6 @@
 }
 
 .chat-composer__input {
-    flex: 1;
     min-width: 0;
     box-sizing: border-box;
     height: 48px;
@@ -35,6 +48,10 @@
     background: v.$color-surface;
     color: v.$color-text-primary;
     @include v.text-style('body-16-regular');
+    transition:
+        background-color v.$motion-control,
+        border-color v.$motion-control,
+        box-shadow v.$motion-control;
 }
 
 .chat-composer__input::placeholder {
@@ -54,7 +71,11 @@
 .chat-composer__record,
 .chat-composer__cancel,
 .chat-composer__send {
-    flex: none;
+    transition:
+        background-color 0.2s,
+        border-color 0.2s,
+        color 0.2s,
+        scale v.$motion-fast v.$motion-ease-out;
 }
 
 .chat-composer__cancel,
@@ -66,6 +87,29 @@
 .chat-composer__cancel {
     border: 1.5px solid v.$color-border-strong;
     color: v.$color-text-primary;
+}
+
+.chat-composer__icon {
+    transition: filter 0.2s;
+}
+
+@media (hover: hover) {
+    .chat-composer__input:enabled:hover {
+        border-color: v.$color-border-hover;
+        background-color: v.$color-bg-subtle;
+    }
+
+    .chat-composer__record:enabled:hover,
+    .chat-composer__cancel:enabled:hover {
+        border-color: v.$color-primary;
+        background-color: v.$color-primary;
+        color: v.$color-on-primary;
+    }
+
+    .chat-composer__record:enabled:hover .chat-composer__icon,
+    .chat-composer__cancel:enabled:hover .chat-composer__icon {
+        filter: brightness(0) invert(1);
+    }
 }
 
 .chat-composer__preview[hidden],
@@ -107,6 +151,33 @@
     color: v.$color-error-default;
     @include v.text-style('body-16-semibold');
     font-variant-numeric: tabular-nums;
+}
+
+.chat-composer[data-action-motion='record'] .chat-composer__record,
+.chat-composer[data-action-motion='send'] .chat-composer__send {
+    animation: chat-composer-control-enter v.$motion-control v.$motion-ease-out;
+}
+
+.chat-composer__preview:not([hidden]) {
+    animation: chat-composer-control-enter v.$motion-panel v.$motion-ease-out;
+}
+
+.chat-composer__recording-status[data-recording]::before {
+    animation: chat-composer-recording-pulse 1400ms ease-in-out infinite;
+}
+
+@keyframes chat-composer-control-enter {
+    from {
+        opacity: 0;
+        transform: scale(0.92);
+    }
+}
+
+@keyframes chat-composer-recording-pulse {
+    50% {
+        opacity: 0.65;
+        transform: scale(0.9);
+    }
 }
 
 @media (max-width: v.$breakpoint-mobile) {

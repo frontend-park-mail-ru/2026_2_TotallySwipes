@@ -762,6 +762,10 @@ export function sendMatchSeen(matchId: number) {
     });
 }
 
+export function getMeetupAvailability(matchId: number): Promise<{ can_meetup: boolean }> {
+    return request<{ can_meetup: boolean }>(`/matches/${matchId}/meetup-availability`);
+}
+
 export function getChatSummary(): Promise<ChatSummary> {
     return request<ChatSummary>('/chats/summary');
 }

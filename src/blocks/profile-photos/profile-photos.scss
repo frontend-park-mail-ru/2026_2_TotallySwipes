@@ -93,6 +93,13 @@
     cursor: progress;
 }
 
+@media (hover: hover) {
+    .profile-photos__thumb_empty:hover:enabled {
+        border-color: v.$color-accent-lilac-ink;
+        background-color: v.$color-surface;
+    }
+}
+
 .profile-photos__thumb-index {
     position: absolute;
     top: 4px;

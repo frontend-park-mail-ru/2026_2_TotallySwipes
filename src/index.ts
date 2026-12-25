@@ -30,7 +30,11 @@ import {
 import { createAppSocket } from './api/chat-socket.js';
 import { createChatSummary } from './chat-summary.js';
 import { createSuperlikesBalance } from './superlikes.js';
-import { showMatchNotification } from './blocks/match-notification/match-notification.js';
+import {
+    clearMatchNotification,
+    initMatchNotification,
+    showMatchNotification,
+} from './blocks/match-notification/match-notification.js';
 import { updateSidebarUnreadCount } from './blocks/sidebar/sidebar.js';
 import { refreshRuntimeConfig, startRuntimeConfig, stopRuntimeConfig } from './runtime-config.js';
 
@@ -71,13 +75,16 @@ function startApp() {
     const appSocket = createAppSocket(handleChatSummary, superlikesBalance.applySuperlikesBalance);
     appSocket.subscribeToReconnect(() => {
         refreshChatSummary();
-        superlikesBalance
-            .refreshSuperlikesBalance()
-            .catch((error) => console.error('Не удалось обновить баланс суперлайков:', error));
+        superlikesBalance.refreshSuperlikesBalance().catch(() => {
+            // console.error('Не удалось обновить баланс суперлайков:', error);
+        });
     });
+    initMatchNotification();
     appSocket.subscribeToMatchNotifications(showMatchNotification);
     let unsubscribeFromMessages: (() => void) | undefined;
     let disposeFeed: (() => void) | undefined;
+    let disposeMatches: (() => void) | undefined;
+    let disposePlaceSearch: (() => void) | undefined;
     let disposeProfileEdit: (() => void) | undefined;
 
     async function startChatSession() {
@@ -95,10 +102,10 @@ function startApp() {
             if (requestVersion === summaryRequestVersion && isAuthenticated()) {
                 handleChatSummary(summary);
             }
-        } catch (error) {
-            if (requestVersion === summaryRequestVersion) {
-                console.error('Не удалось загрузить сводку чатов:', error);
-            }
+        } catch {
+            // if (requestVersion === summaryRequestVersion) {
+            //     console.error('Не удалось загрузить сводку чатов:', error);
+            // }
         }
     }
 
@@ -109,6 +116,9 @@ function startApp() {
         superlikesBalance.clearSuperlikesBalance();
         clearPendingSwipes();
         clearFeed();
+        clearMatches();
+        clearPlaceSearch();
+        clearMatchNotification();
     }
 
     const messagesPage = withLayout((root, router, params) => {
@@ -137,6 +147,16 @@ function startApp() {
     function clearFeed() {
         disposeFeed?.();
         disposeFeed = undefined;
+    }
+
+    function clearMatches() {
+        disposeMatches?.();
+        disposeMatches = undefined;
+    }
+
+    function clearPlaceSearch() {
+        disposePlaceSearch?.();
+        disposePlaceSearch = undefined;
     }
 
     onFeatureDisabled(() => {
@@ -206,7 +226,7 @@ function startApp() {
                 stopRuntimeConfig();
             }
         } catch (error) {
-            console.error('Не удалось проверить сессию после регистрации:', error);
+            // console.error('Не удалось проверить сессию после регистрации:', error);
             if (isNetworkError(error)) {
                 showOfflineToast();
                 leaveRegistration();
@@ -240,7 +260,7 @@ function startApp() {
             endSession();
             stopRuntimeConfig();
         } catch (error) {
-            console.error('Не удалось завершить сессию на сервере:', error);
+            // console.error('Не удалось завершить сессию на сервере:', error);
             if (isNetworkError(error)) {
                 showOfflineToast();
                 router.go('/', { replace: true });
@@ -283,8 +303,20 @@ function startApp() {
         )
         .register('/test', withLayout(renderTestPage))
         .register('/test/result', withLayout(renderTestResultPage))
-        .register('/matches', withLayout(renderMatchesPage))
-        .register('/matches/:matchId/places', withLayout(renderPlaceSearchPage))
+        .register(
+            '/matches',
+            withLayout((root) => {
+                clearMatches();
+                disposeMatches = renderMatchesPage(root);
+            }),
+        )
+        .register(
+            '/matches/:matchId/places',
+            withLayout((root, router, params) => {
+                clearPlaceSearch();
+                disposePlaceSearch = renderPlaceSearchPage(root, router, params);
+            }),
+        )
         .register(
             '/profile',
             withLayout((root) => {
@@ -328,6 +360,9 @@ function startApp() {
             updateSidebarUnreadCount(chatSummary.getUnreadChatCount());
             if (path !== ONBOARDING_PATH && !isAuthenticated()) stopRuntimeConfig();
             if (path !== '/') clearFeed();
+            if (path !== '/matches') clearMatches();
+            if (!/^\/matches\/[^/]+\/places$/.test(path)) clearPlaceSearch();
+            if (GUEST_PATHS.includes(path)) clearMatchNotification();
             if (path !== '/profile') clearProfileEdit();
             if (path === '/messages' || /^\/messages\/[^/]+$/.test(path)) return;
 
@@ -350,7 +385,7 @@ async function checkSession() {
         await restoreSession();
     } catch (error) {
         if (root.inert) return;
-        console.error('Не удалось восстановить сессию:', error);
+        // console.error('Не удалось восстановить сессию:', error);
         showModal({
             ...(isNetworkError(error) ? OFFLINE_MODAL : SERVER_ERROR_MODAL),
             onClose: checkSession,
@@ -369,17 +404,17 @@ function registerServiceWorker() {
     if ('serviceWorker' in navigator) {
         navigator.serviceWorker
             .register('/sw.js')
-            .then(function (registration) {
-                registration.addEventListener('updatefound', () => {
-                    const installingWorker = registration.installing;
-                    console.log('A new service worker is being installed:', installingWorker);
-                });
-            })
-            .catch(function (error) {
-                console.log('Service worker registration failed:', error);
+            // .then(function (registration) {
+            //     registration.addEventListener('updatefound', () => {
+            //         const installingWorker = registration.installing;
+            //         console.log('A new service worker is being installed:', installingWorker);
+            //     });
+            // })
+            .catch(function () {
+                // console.log('Service worker registration failed:', error);
             });
     } else {
-        console.log('Service workers are not supported.');
+        // console.log('Service workers are not supported.');
     }
 }
 

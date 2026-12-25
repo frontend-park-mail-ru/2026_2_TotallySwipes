@@ -204,7 +204,7 @@ export function renderTestPage(root: HTMLElement, router: Router): void {
             const test = toTest(data);
             start(userId, test, restoreState(draft, test));
         } catch (error) {
-            console.error('Не удалось загрузить тест:', error);
+            // console.error('Не удалось загрузить тест:', error);
             if (!page.isConnected) return;
 
             if (isNetworkError(error)) {
@@ -235,13 +235,13 @@ export function renderTestPage(root: HTMLElement, router: Router): void {
             saveDraft(userId, { testId: test.id, current: state.current, answers: state.answers });
         }
 
-        function render(): void {
+        function render({ answerChanged = false } = {}): void {
             const color = colorOf(state.current);
             const question = test.questions[state.current];
             const answer = state.answers[question.id];
             const remaining = total() - answeredCount();
 
-            page.innerHTML = testHbs({
+            const markup = testHbs({
                 statement: question.body,
                 sticker: STICKERS[color],
                 total: total(),
@@ -279,6 +279,23 @@ export function renderTestPage(root: HTMLElement, router: Router): void {
                     'test__scale',
                 ),
             });
+
+            if (!answerChanged) {
+                page.innerHTML = markup;
+                return;
+            }
+
+            const template = document.createElement('template');
+            template.innerHTML = markup;
+
+            for (const selector of ['.test__steps', '.test__nav', '.test__footer']) {
+                const current = page.querySelector(selector);
+                const next = template.content.querySelector(selector);
+
+                if (current && next) {
+                    current.replaceWith(next);
+                }
+            }
         }
 
         /**
@@ -333,7 +350,7 @@ export function renderTestPage(root: HTMLElement, router: Router): void {
                     router.go('/test/result');
                 }
             } catch (error) {
-                console.error('Не удалось отправить ответы теста:', error);
+                // console.error('Не удалось отправить ответы теста:', error);
                 state.isSubmitting = false;
 
                 if (page.isConnected) {
@@ -381,7 +398,7 @@ export function renderTestPage(root: HTMLElement, router: Router): void {
                 const question = test.questions[state.current];
                 state.answers[question.id] = Number(input.value);
                 persist();
-                render();
+                render({ answerChanged: true });
             }
         });
 

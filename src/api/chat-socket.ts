@@ -3,6 +3,7 @@ import type {
     ChatMessage,
     ChatReadPosition,
     ChatSummary,
+    MatchCreatedData,
     SuperlikesBalance,
 } from './api.types.js';
 
@@ -18,7 +19,7 @@ interface MessageCreatedData {
     message: ChatMessage;
 }
 
-type MatchNotificationHandler = () => void;
+type MatchNotificationHandler = (reason?: MatchCreatedData['creation_reason']) => void;
 type MessageCreatedHandler = (chatId: string, message: ChatMessage, messageId?: string) => void;
 type ChatUpdatedHandler = (card: ChatCard) => void;
 type ChatReadHandler = (position: ChatReadPosition) => void;
@@ -39,7 +40,7 @@ type ChatSocketPacket =
     | { type: 'chat.read.updated'; data?: ChatReadPosition }
     | { type: 'chats.summary.updated'; data?: ChatSummary }
     | { type: 'superlikes.balance.updated'; event_id: string; data?: SuperlikesBalance }
-    | { type: 'match.created'; data?: CommandResultData }
+    | { type: 'match.created'; event_id: string; data?: MatchCreatedData }
     | { type: 'command.result'; request_id: string; data?: CommandResultData }
     | CommandErrorPacket;
 
@@ -169,8 +170,8 @@ export function createAppSocket(
         let connection: WebSocket;
         try {
             connection = new WebSocket(CHAT_SOCKET_URL);
-        } catch (error) {
-            console.error('Не удалось открыть WebSocket чата:', error);
+        } catch {
+            // console.error('Не удалось открыть WebSocket чата:', error);
             return;
         }
         socket = connection;
@@ -178,7 +179,7 @@ export function createAppSocket(
         connection.onopen = () => {
             if (socket !== connection) return;
 
-            console.log('Сокет открыт');
+            // console.log('Сокет открыт');
             reconnectDelay = FIRST_RECONNECT_DELAY_MS;
             if (interrupted) {
                 interrupted = false;
@@ -192,7 +193,7 @@ export function createAppSocket(
             socket = undefined;
             rejectPendingCommands();
             interrupted = true;
-            console.log('Сокет закрыт');
+            // console.log('Сокет закрыт');
             if (!navigator.onLine) return;
 
             reconnectTimer = window.setTimeout(openSocket, reconnectDelay);
@@ -200,7 +201,7 @@ export function createAppSocket(
         };
 
         connection.onerror = () => {
-            if (socket === connection) console.warn('Ошибка соединения с чатом');
+            // if (socket === connection) console.warn('Ошибка соединения с чатом');
         };
 
         connection.onmessage = (event) => {
@@ -210,7 +211,7 @@ export function createAppSocket(
             try {
                 packet = JSON.parse(event.data);
             } catch {
-                console.warn('Не удалось разобрать пакет чата');
+                // console.warn('Не удалось разобрать пакет чата');
                 return;
             }
 
@@ -290,7 +291,7 @@ export function createAppSocket(
 
                 case 'match.created': {
                     if (matchNotificationHandler) {
-                        matchNotificationHandler();
+                        matchNotificationHandler(packet.data?.creation_reason);
                     }
                     break;
                 }
@@ -324,12 +325,12 @@ export function createAppSocket(
                         });
                         pending.reject(commandError);
                     } else {
-                        console.warn(
-                            'Команда чата отклонена:',
-                            request_id,
-                            error.code,
-                            error.message,
-                        );
+                        // console.warn(
+                        //     'Команда чата отклонена:',
+                        //     request_id,
+                        //     error.code,
+                        //     error.message,
+                        // );
                     }
                     break;
                 }
